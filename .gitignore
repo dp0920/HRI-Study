@@ -9,7 +9,7 @@
 !figures/
 !figures/*.jpg
 
-# Web UI front end, its tests, and spec
+# Web UI front end and tests
 !webui/static/*
 !tests/js/*.mjs
 
