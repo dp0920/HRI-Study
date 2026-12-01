@@ -1,4 +1,5 @@
-"""The Sphero panel: connect to a BOLT, show its battery, and do a short test roll.
+"""The Sphero panel: connect to a BOLT, show its battery, do a short test roll, and drive it from
+the game controller (drive()).
 
 Bluetooth calls block for seconds, so they run one at a time on a worker thread. The page learns
 about every change through `on_change` (the server sends the new state to all open pages).
@@ -24,6 +25,10 @@ class SpheroService:
         self.battery = None
         self.bolt = None
         self._jobs = queue.Queue()
+        self._drive_lock = threading.Lock()
+        self._drive_target = (None, 0)   # newest (heading, speed) from the game controller
+        self._drive_pending = False      # a _drive job is already queued
+        self._sent = None                # last (heading, speed) the Sphero got
         threading.Thread(target=self._work, daemon=True).start()
 
     def to_dict(self):
@@ -40,6 +45,16 @@ class SpheroService:
 
     def test_roll(self):
         self._jobs.put(self._test_roll)
+
+    def drive(self, heading, speed):
+        """The newest stick command. At most one is queued, so a slow Bluetooth call is followed by
+        the newest command, never by a backlog of old ones. heading None: keep the current one."""
+        with self._drive_lock:
+            self._drive_target = (heading, speed)
+            if self._drive_pending:
+                return
+            self._drive_pending = True
+        self._jobs.put(self._drive)
 
     def wait_idle(self):
         """Block until every queued job has run (tests use this)."""
@@ -75,7 +90,16 @@ class SpheroService:
                       else "Sphero connected")
         self._set("connected")
 
+    def _drive(self):
+        with self._drive_lock:
+            command, self._drive_pending = self._drive_target, False
+        if self.bolt is None or self.status == "rolling" or command == self._sent:
+            return                       # not connected, the test roll has it, or nothing new
+        self.bolt.drive(*command)
+        self._sent = command
+
     def _disconnect(self):
+        self._sent = None
         if self.bolt is not None:
             self.bolt.disconnect()
             self.bolt = None
@@ -94,5 +118,6 @@ class SpheroService:
         self.bolt.roll(0, config.SPHERO_TEST_SPEED, config.SPHERO_TEST_SECONDS)
         self.bolt.roll(180, config.SPHERO_TEST_SPEED, config.SPHERO_TEST_SECONDS)
         self.bolt.set_led(Color(255, 255, 255))
+        self._sent = None                # the roll changed the heading
         self.log.emit("Test roll done. If it didn't move, use a hard, smooth floor.")
         self._set("connected")

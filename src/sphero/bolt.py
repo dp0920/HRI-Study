@@ -1,4 +1,4 @@
-"""The Sphero BOLT: connect (with retries), read the battery, set the LED, roll."""
+"""The Sphero BOLT: connect (with retries), read the battery, set the LED, roll, drive."""
 import time
 
 from spherov2 import scanner
@@ -68,3 +68,10 @@ class SpheroBolt:
 
     def roll(self, heading, speed, duration):
         self._droid.roll(heading, speed, duration)
+
+    def drive(self, heading, speed):
+        """Keep rolling at this heading and speed until the next call (for the game controller).
+        heading None keeps the current heading; speed 0 stops."""
+        if heading is not None:
+            self._droid.set_heading(int(heading))
+        self._droid.set_speed(int(speed))

@@ -22,22 +22,29 @@ def draw_maze(frame, segments):
     return out
 
 
-def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.STREAM_FPS):
+def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.STREAM_FPS, study=None):
     app = FastAPI()
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     pages = []  # (event loop, queue of outgoing messages) per open page
 
     def snapshot():
-        return state.to_dict() | {"sphero": sphero.to_dict() if sphero else None}
+        return state.to_dict() | {"sphero": sphero.to_dict() if sphero else None,
+                                  "study": study.to_dict() if study else None}
 
-    def broadcast_state():
-        """Send the full state to every page. Safe to call from any thread (the Sphero worker does)."""
-        msg = {"type": "state", "state": snapshot()}
+    def send_all(msg):
+        """Send a message to every page. Safe to call from any thread."""
         for loop, queue in list(pages):
             loop.call_soon_threadsafe(queue.put_nowait, msg)
 
+    def broadcast_state():
+        """Send the full state to every page. Safe to call from any thread (the Sphero worker does)."""
+        send_all({"type": "state", "state": snapshot()})
+
     if sphero:
         sphero.on_change = broadcast_state
+    if study:
+        study.send = send_all            # warnings and the tracked Sphero
+        study.on_change = broadcast_state
 
     def save(path, image):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -45,6 +52,7 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
         log.emit(f"saved {path.relative_to(out_dir)}")
 
     def handle(msg):
+        """Returns False if the pages need no new state (the stick, sent 10 times a second)."""
         if msg["type"] == "click":
             state.handle_click(float(msg["x"]), float(msg["y"]))
             return
@@ -65,6 +73,8 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
                 sphero.test_roll()
             else:
                 raise ValueError(f"unknown command {name!r}")
+        elif study is not None and name in study.COMMANDS:
+            return study.handle(name, msg)
         else:
             state.handle_command(name, msg)
 
@@ -105,11 +115,13 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
         try:
             while True:
                 msg = await socket.receive_text()
+                changed = True
                 try:
-                    handle(json.loads(msg))
+                    changed = handle(json.loads(msg)) is not False
                 except Exception as exc:
                     log.emit(f"bad message {msg}: {exc}", "error")
-                broadcast_state()  # send the full state after every change
+                if changed:
+                    broadcast_state()  # send the full state after every change
         except WebSocketDisconnect:
             pass
         finally:

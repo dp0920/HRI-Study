@@ -16,6 +16,8 @@ from .log import LogBus
 from .server import create_app
 from .sphero import SpheroService
 from .state import AppState
+from .study import Study
+from .tracker import SpheroTracker
 
 
 def main():
@@ -46,9 +48,11 @@ def main():
     log = LogBus()
     state = AppState(frames.size(), head, log, backend=args.backend, pitch=args.pitch, k=args.k)
     sphero = SpheroService(log, name=args.sphero)
-    app = create_app(state, frames, log, sphero=sphero, out_dir=PROJECT_ROOT)
+    study = Study(state, sphero, SpheroTracker(frames), head, log, out_dir=PROJECT_ROOT)
+    app = create_app(state, frames, log, sphero=sphero, out_dir=PROJECT_ROOT, study=study)
     print(f"Open http://localhost:{args.port}  (Ctrl+C to stop)")
     state.start()
+    study.start()
     uvicorn.run(app, port=args.port, log_level="warning")
 
 

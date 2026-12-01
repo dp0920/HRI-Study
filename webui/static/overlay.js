@@ -14,8 +14,11 @@ export function gridSegments(maze) {
 }
 
 const CLICK_COLOR = "#ff40a0";
+const TRACK_COLOR = "#00b4ff";
+const WARN_COLOR = "#ff3030";
 
-export function drawOverlay(canvas, state) {
+// track: the latest "track" message (the Sphero as the camera sees it), or null.
+export function drawOverlay(canvas, state, track = null) {
   const dpr = window.devicePixelRatio || 1;
   const box = { width: canvas.clientWidth, height: canvas.clientHeight };
   canvas.width = box.width * dpr;
@@ -52,6 +55,16 @@ export function drawOverlay(canvas, state) {
       ctx.fill();
       ctx.fillText(String(i + 1), x + 10 * px, y - 10 * px);
     });
+  }
+
+  // the tracked Sphero: a blue ring, red while a wall hit is predicted
+  if (track && track.sphero) {
+    const [x, y, r] = track.sphero.px;
+    ctx.strokeStyle = track.warn ? WARN_COLOR : TRACK_COLOR;
+    ctx.lineWidth = 3 * px;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 4 * px, 0, 2 * Math.PI);
+    ctx.stroke();
   }
 }
 

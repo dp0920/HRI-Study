@@ -1,6 +1,7 @@
 import { displayToFrame } from "./coords.js";
 import { drawOverlay, drawMinimap } from "./overlay.js";
 import { headTransform } from "./head.js";
+import { SEND_EVERY_MS, beep, canVibrate, firstPad, leftStick, padName, rumble } from "./gamepad.js";
 
 const KEYS = {
   w: "tilt_up", s: "tilt_down", "=": "cell_bigger", "+": "cell_bigger", "-": "cell_smaller",
@@ -14,6 +15,8 @@ const $ = (id) => document.getElementById(id);
 let state = null;
 let socket = null;
 let sizeFilled = false; // fill the size inputs from the server once, then leave them to the user
+let track = null;       // the tracked Sphero and the trial clock, ~15 times a second
+let audio = null;       // Web Audio for the beep, started by the first click or key press
 
 function connect() {
   socket = new WebSocket(`ws://${location.host}/ws`);
@@ -25,6 +28,8 @@ function connect() {
     const msg = JSON.parse(event.data);
     if (msg.type === "state") render(msg.state);
     if (msg.type === "log") addLog(msg);
+    if (msg.type === "track") onTrack(msg);
+    if (msg.type === "signal") onSignal(msg);
   };
   socket.onclose = () => {
     $("conn").textContent = "disconnected, retrying…";
@@ -52,8 +57,9 @@ function render(s) {
   $("banner").className = s.phase === "DONE" ? "done" : "";
   renderSetup(s);
   renderSphero(s.sphero);
+  renderStudy(s.study);
 
-  drawOverlay($("overlay"), s);
+  drawOverlay($("overlay"), s, track);
   drawMinimap($("minimap"), s);
   $("minimap-caption").textContent = s.maze
     ? `${s.maze.cols} × ${s.maze.rows} · cells ${(s.maze.cell_mm / 10).toFixed(1)} cm (${s.k} Spheros)`
@@ -121,6 +127,70 @@ function renderSphero(sp) {
   document.querySelectorAll("#sphero-connected button").forEach((b) => { b.disabled = busy; });
 }
 
+function renderStudy(st) {
+  $("study").hidden = !st;
+  if (!st) return;
+  if (!$("condition").children.length) {
+    for (const c of st.conditions) {
+      const option = document.createElement("option");
+      option.value = option.textContent = c;
+      $("condition").append(option);
+    }
+  }
+  if (document.activeElement !== $("participant") && !$("participant").value) $("participant").value = st.participant;
+  if (st.running) $("condition").value = st.condition;
+  renderTrial(st);
+}
+
+function renderTrial(t) {
+  $("trial-status").textContent = t.running ? `trial ${t.trial} · ${t.seconds_left} s left`
+    : t.trial ? `trial ${t.trial} done` : "no trial";
+  $("trial-status").className = `pill ${t.running ? "running" : ""}`;
+  $("trial-start").disabled = t.running;
+  $("trial-end").disabled = !t.running;
+  $("participant").disabled = $("condition").disabled = t.running;
+  $("trial-stats").textContent = t.trial ? `${t.condition}: ${t.warnings} warnings, ${t.bumps} bumps` : "";
+}
+
+// ~15 times a second: where the camera sees the Sphero, and the trial clock.
+function onTrack(msg) {
+  track = msg;
+  if (!state) return;
+  drawOverlay($("overlay"), state, track);
+  if (state.study) renderTrial({ ...state.study, ...msg.study });
+}
+
+// A predicted wall hit: give the warning and tell the server whether it played (it is logged).
+async function onSignal(msg) {
+  const result = msg.kind === "haptic" ? await rumble(firstPad(navigator.getGamepads()), msg) : beep(audio, msg);
+  send({ type: "command", name: "signal_result", id: msg.id, kind: msg.kind, ...result });
+}
+
+// The controller: send the left stick 10 times a second while one is connected, and a centred
+// stick when it goes away. Browsers pause this loop in a hidden tab; the server then stops the Sphero.
+let lastSent = 0;
+let padWasThere = false;
+let padText = null;
+function pollPad(now) {
+  const pad = firstPad(navigator.getGamepads ? navigator.getGamepads() : []);
+  const text = pad ? `Controller: ${padName(pad)}${canVibrate(pad) ? "" : " (this browser can't vibrate it)"}`
+    : "No controller: connect it, then press any button on it";
+  if (text !== padText) $("pad-status").textContent = padText = text;
+  if (pad && now - lastSent >= SEND_EVERY_MS) {
+    send({ type: "command", name: "drive", ...leftStick(pad) });
+    lastSent = now;
+  } else if (!pad && padWasThere) {
+    send({ type: "command", name: "drive", x: 0, y: 0 });
+  }
+  padWasThere = Boolean(pad);
+  requestAnimationFrame(pollPad);
+}
+
+function startAudio() {
+  if (!audio) audio = new AudioContext();
+  if (audio.state === "suspended") audio.resume();
+}
+
 function addLog(record) {
   const log = $("log");
   const li = document.createElement("li");
@@ -154,13 +224,16 @@ $("video-box").onclick = (event) => {
 // If the video stream drops, try again in a second.
 $("video").onerror = () => setTimeout(() => { $("video").src = `/video.mjpg?${Date.now()}`; }, 1000);
 
-new ResizeObserver(() => { if (state) drawOverlay($("overlay"), state); }).observe($("video-box"));
+new ResizeObserver(() => { if (state) drawOverlay($("overlay"), state, track); }).observe($("video-box"));
 
 document.querySelectorAll("[data-cmd]").forEach((button) => {
   button.onclick = () => command(button.dataset.cmd);
 });
 $("size-next").onclick = () => command("next", { w: $("rect-w").value, d: $("rect-d").value });
 $("sphero-connect").onclick = () => command("sphero_connect", { toy: $("sphero-name").value });
+$("trial-start").onclick = () => command("trial_start", { participant: $("participant").value, condition: $("condition").value });
+document.addEventListener("pointerdown", startAudio);
+document.addEventListener("keydown", startAudio);
 
 document.onkeydown = (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return; // leave browser shortcuts alone
@@ -177,3 +250,4 @@ document.onkeydown = (event) => {
 };
 
 connect();
+requestAnimationFrame(pollPad);

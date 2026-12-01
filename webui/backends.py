@@ -37,6 +37,9 @@ class FakeHeadDriver:
     def get_pitch(self):
         return self.pitch
 
+    def wiggle_antennas(self):
+        self.calls.append("wiggle")
+
 
 class FakeFrameSource:
     """A grey floor seen at an angle, with a dark rectangle to calibrate on and a sphero."""
@@ -169,6 +172,13 @@ class ReachyHeadDriver:
 
     def get_pitch(self):
         return self.pitch
+
+    def wiggle_antennas(self, degrees=config.ANTENNA_DEG):
+        """The visual warning: one smooth swing of both antennas, about 1 s; the head stays still.
+        Blocks for the whole swing (the study runs it on its own thread)."""
+        a = np.deg2rad(degrees)
+        for target, seconds in (([a, -a], 0.25), ([-a, a], 0.5), ([0.0, 0.0], 0.25)):
+            self.mini.goto_target(antennas=np.array(target), duration=seconds)
 
 
 def make_reachy_backends(project_root):

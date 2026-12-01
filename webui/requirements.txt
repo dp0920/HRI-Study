@@ -1,5 +1,6 @@
 # Web UI server and its tests (on top of requirements.txt)
 fastapi==0.162.5
 uvicorn==0.54.0
+websockets                     # uvicorn needs it for the page's live connection (/ws)
 httpx==0.28.1
 pytest

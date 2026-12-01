@@ -108,6 +108,23 @@
         <p class="hint" id="sphero-roll-hint">Test roll: forward, then back. Give it about half a metre of clear, hard floor.</p>
       </section>
 
+      <section id="study" hidden>
+        <h2>Study <span id="trial-status" class="pill">no trial</span></h2>
+        <p class="hint" id="pad-status">No controller: connect it, then press any button on it</p>
+        <div class="row">
+          <label>Participant <input id="participant" placeholder="P01" spellcheck="false" autocomplete="off"></label>
+        </div>
+        <div class="row">
+          <label>Warning <select id="condition"></select></label>
+        </div>
+        <div class="row end">
+          <button data-cmd="trial_end" id="trial-end">End trial</button>
+          <button id="trial-start" class="primary">Start trial</button>
+        </div>
+        <p class="hint" id="trial-stats"></p>
+        <p class="hint">Click the page once so the beep can play. Keep this tab in front: the Sphero stops if it is hidden.</p>
+      </section>
+
       <section id="controls">
         <h2>Controls</h2>
         <div id="buttons">

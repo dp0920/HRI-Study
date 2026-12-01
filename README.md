@@ -356,9 +356,47 @@ The page prompts you through four steps:
 
 After that, click the video where the floor ends to keep the maze off a wall. In the Sphero panel,
 type its name (printed on it, e.g. `SB-69F1`; or pass `--sphero`), click **Connect**, then
-**Test roll**. The maze does not drive the Sphero yet.
+**Test roll**. To drive it and run trials, see "Driving and the study" below.
 
 Keys work anywhere on the page except in text boxes: `=`/`-` cell size, `n` new maze, `c` click
 the corners again, `p` screenshot (`screenshots/maze_<date>_<time>.png`), `f` raw frame
 (`snapshot.png`), and `w`/`s` tilt (Reachy only). Stop the server with Ctrl+C. Tests: see
 `tests/README.md` (`pytest -q tests` and `node --test tests/js/*.test.mjs`).
+
+## Driving and the study
+
+The web UI drives the Sphero with a game controller (built for the PS5 controller), warns the
+participant when a wall hit is predicted, and logs every trial. Code: `webui/drive.py`,
+`webui/tracker.py`, `webui/cbf.py`, `webui/study.py`, `webui/static/gamepad.js`.
+
+**Running a trial**
+
+1. Finish the four setup steps so the maze lies on the floor.
+2. Aim the Sphero: put it at the start with its **blue tail light facing the camera**, then click
+   **Connect**. Pushing the stick up then drives it away from the camera, as on the screen.
+3. Connect the controller (USB cable or Bluetooth) and press any button on it. The Study panel
+   shows its name. Use Chrome or Safari 16.4+; Firefox cannot vibrate controllers.
+4. Click the page once. Browsers block sound until you do.
+5. Type the participant ID, pick the warning, click **Start trial**. A trial ends when the Sphero
+   leaves through the exit (near-right), after 60 s, or with **End trial**.
+
+**How it works**
+
+- **Driving.** The page sends the left stick 10 times a second; the server turns it into a heading
+  and speed and sends it to the Sphero unchanged (`set_heading` + `set_speed`). If the page goes
+  quiet for 0.5 s (tab hidden, controller unplugged), the Sphero stops.
+- **Tracking.** 15 times a second the server finds the Sphero in the video (Hough circles, sized
+  from the floor calibration) and turns the bottom of the ball into floor mm. The page shows it as
+  a ring: blue, or red while a wall hit is predicted.
+- **Warning-only CBF.** For each wall, h = distance - (Sphero radius + half the drawn wall + 10 mm).
+  A stick command that breaks dh/dt >= -alpha * h for some wall (alpha = 2/s) is a predicted wall
+  hit: roughly, the Sphero would reach that wall within half a second. The command is never changed.
+- **Warnings**, at most one per 0.75 s: haptic = controller vibration (250 ms), audio = 880 Hz beep
+  from the laptop (150 ms), visual = one +/-20 degree antenna swing (Reachy backend only), baseline =
+  none.
+- **Log**: `logs/<participant>.csv`, one row per event: `trial_start`, `pos` (5 times a second),
+  `predicted_hit`, `signal_result` (did the vibration or beep play), `bump`, `trial_end` (exit,
+  timeout or ended).
+
+Settings are in `webui/config.py`. Measure `MM_PER_S_PER_SPEED` on your floor first (full stick for
+1 s, distance in mm / `DRIVE_MAX_SPEED`): it sets how early the warnings come.

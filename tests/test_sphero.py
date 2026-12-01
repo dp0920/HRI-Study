@@ -23,6 +23,9 @@ class FakeBolt:
     def roll(self, heading, speed, seconds):
         self.calls.append(("roll", heading, speed))
 
+    def drive(self, heading, speed):
+        self.calls.append(("drive", heading, speed))
+
 
 def service(fail=False):
     made = []
