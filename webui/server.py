@@ -9,9 +9,17 @@ from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config, survey
+from . import config, marker, survey
 
 STATIC = Path(__file__).parent / "static"
+NO_CACHE = {"Cache-Control": "no-cache"}   # always check for a newer file, so a restart never leaves a stale page
+
+
+class FreshStaticFiles(StaticFiles):
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers.update(NO_CACHE)
+        return response
 
 
 def draw_maze(frame, segments):
@@ -27,7 +35,7 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
     """results: a results.ResultsStore for the questionnaires (None: no survey panel)."""
     app = FastAPI()
     session = survey.Session()
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app.mount("/static", FreshStaticFiles(directory=STATIC), name="static")
     pages = []  # (event loop, queue of outgoing messages) per open page
 
     def snapshot():
@@ -66,6 +74,8 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
             save(out_dir / config.SCREENSHOT_DIR / f"maze_{stamp}.png", draw_maze(frames.get_frame(), state.segments))
         elif name == "save_frame":
             save(out_dir / config.SNAPSHOT_PATH, frames.get_frame())
+        elif name == "detect_marker":
+            state.set_marker(marker.detect(frames.get_frame()))
         elif name.startswith("sphero_"):
             if sphero is None:
                 log.emit("The Sphero panel is off", "warn")
@@ -75,8 +85,15 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
                 sphero.disconnect()
             elif name == "sphero_test":
                 sphero.test_roll()
+            elif name == "sphero_aim":
+                if study is None or study.running:
+                    log.emit("Aim the Sphero before a trial, not during one", "warn")
+                else:
+                    sphero.aim(study.position)
             else:
                 raise ValueError(f"unknown command {name!r}")
+        elif name in ("maze", "new_maze") and study is not None and study.running:
+            log.emit("A trial is running: change the maze after it ends", "warn")
         elif study is not None and name in study.COMMANDS:
             return study.handle(name, msg)
         elif name == "session_start":
@@ -87,22 +104,16 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
                 return
             log.emit(f"Session: {session.participant}, order {session.order} "
                      f"({' → '.join(survey.ORDERS[session.order])})")
-            if state.k != survey.STUDY_K:
-                log.emit(f"The study uses cells of {survey.STUDY_K:g} Spheros (now {state.k:g}): "
-                         "click Use study cell size", "warn")
-        elif name == "study_k":
-            if state.k != survey.STUDY_K:
-                state.change_k(survey.STUDY_K - state.k)
         else:
             state.handle_command(name, msg)
 
     @app.get("/")
     def index():
-        return FileResponse(STATIC / "index.html")
+        return FileResponse(STATIC / "index.html", headers=NO_CACHE)
 
     @app.get("/survey")
     def survey_page():
-        return FileResponse(STATIC / "survey.html")
+        return FileResponse(STATIC / "survey.html", headers=NO_CACHE)
 
     @app.get("/api/survey")
     def survey_info():
@@ -117,7 +128,7 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
         part = payload.get("part")
         if part not in survey.SURVEYS:
             return JSONResponse({"ok": False, "error": f"Unknown part {part!r}"}, 400)
-        extra = {"k": state.k}
+        extra = {"k": config.STUDY_CELL_IN_SPHEROS}
         if state.layout:
             extra["maze"] = f"{state.layout.cols}x{state.layout.rows}"
         last = study.last_trial if study else None

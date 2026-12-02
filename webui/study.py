@@ -1,21 +1,25 @@
-"""The study: trials, the four warning conditions, and the CSV log (one file per participant).
+"""The study: trials, the three warning conditions, and the CSV log (one file per participant).
 
 A loop runs TRACK_FPS times a second. Each tick it finds the Sphero (tracker.py), checks the
 current stick command against the maze walls (cbf.py) and, during a trial, logs what happened.
 A predicted wall hit gives the trial's warning:
 
     haptic    the page vibrates the controller   page message {"type": "signal", "kind": "haptic"}
-    audio     the page plays a beep              page message {"type": "signal", "kind": "audio"}
     visual    the Reachy swings its antennas     head.wiggle_antennas() (Reachy backend only)
     baseline  nothing
 
-The stick command always reaches the Sphero unchanged: the CBF only decides when to warn. The
-page answers each haptic or audio signal with "signal_result" (did it play?), which is logged too.
+The stick's heading always reaches the Sphero. Its speed does too, except, in every condition (baseline
+included): while the CBF predicts a wall hit only HIT_SPEED_FACTOR of it is sent, and while the Sphero
+overlaps a wall it only moves for a stick pointing away from that wall (it can only back out). The
+page answers each haptic signal with "signal_result" (did it vibrate?), which is logged too.
 
-Log events (logs/<participant>.csv): trial_start, pos (the Sphero's position, POS_LOG_HZ a second),
-predicted_hit, signal_result, bump, trial_end (note: exit, timeout or ended by the experimenter).
+Log events (logs/<participant>.csv): trial_start, stick (the controller's left stick, as the page
+sends it, about 10 a second), pos (the Sphero's position, POS_LOG_HZ a second), predicted_hit (the
+system expects a wall hit; the warning goes out), signal_result, bump (the tracked Sphero touched a
+wall), trial_end (note: exit, timeout or ended by the experimenter).
 """
 import csv
+import random
 import re
 import threading
 import time
@@ -26,8 +30,23 @@ from . import config
 from .cbf import WallBarrier
 from .drive import floor_velocity, stick_to_drive
 
-FIELDS = ["wall_time", "t", "participant", "trial", "condition", "event",
-          "x_mm", "y_mm", "h_mm", "heading", "speed", "note"]
+
+def plan(participant, maze_ids):
+    """A participant's trials as [(condition, maze id), ...]: baseline (no warning) first, then the
+    other conditions in a random order, with the bank's mazes in an independent random order, so which
+    maze goes with which warning is random (there is one maze per condition). It is shuffled from the
+    participant ID, so the same ID always gets the same plan, even after a restart."""
+    rng = random.Random(f"{config.STUDY_SEED}:{participant}")
+    conditions = [c for c in config.CONDITIONS if c != config.FIRST_CONDITION]
+    mazes = list(maze_ids)
+    rng.shuffle(conditions)
+    rng.shuffle(mazes)
+    conditions.insert(0, config.FIRST_CONDITION)
+    return list(zip(conditions, mazes))
+
+
+FIELDS = ["wall_time", "t", "participant", "trial", "condition", "maze", "event",
+          "x_mm", "y_mm", "h_mm", "heading", "speed", "stick_x", "stick_y", "note"]
 
 
 class TrialLog:
@@ -35,16 +54,21 @@ class TrialLog:
 
     def __init__(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.trials_so_far = 0
-        if path.exists():                       # the same participant again (e.g. after a restart)
-            with open(path, newline="") as f:
-                self.trials_so_far = sum(row["event"] == "trial_start" for row in csv.DictReader(f))
+        self.trials_so_far = self.count_trials(path)
         is_new = not path.exists()
         self.path = path
         self.file = open(path, "a", newline="")
         self.writer = csv.DictWriter(self.file, fieldnames=FIELDS)
         if is_new:
             self.writer.writeheader()
+
+    @staticmethod
+    def count_trials(path):
+        """How many trials this participant's file has: the same participant again (e.g. after a restart)."""
+        if not path.exists():
+            return 0
+        with open(path, newline="") as f:
+            return sum(row["event"] == "trial_start" for row in csv.DictReader(f))
 
     def write(self, row):
         self.writer.writerow(row)
@@ -75,6 +99,7 @@ class Study:
         self._barrier = self._barrier_for = None
         # trials
         self.participant, self.condition, self.trial = "", config.CONDITIONS[0], 0
+        self.maze_id = 0                        # the bank maze of the current trial
         self.running, self.t0 = False, None
         self.warnings = self.bumps = 0
         self.violating = self.touching = False
@@ -87,46 +112,68 @@ class Study:
     # ---- what the page sees ----
     def to_dict(self):
         return {"participant": self.participant, "condition": self.condition,
-                "conditions": list(config.CONDITIONS), "last_trial": self.last_trial} | self.trial_dict()
+                "conditions": list(config.CONDITIONS), "last_trial": self.last_trial,
+                "rumble": {"ms": config.RUMBLE_MS, "strength": config.RUMBLE_STRENGTH}} | self.trial_dict()
 
     def trial_dict(self):
         left = None
         if self.running:
             left = max(0, round(config.TRIAL_SECONDS - (self.clock() - self.t0)))
-        return {"trial": self.trial, "running": self.running, "seconds_left": left,
+        return {"trial": self.trial, "maze": self.maze_id, "running": self.running, "seconds_left": left,
                 "warnings": self.warnings, "bumps": self.bumps}
 
     # ---- commands from the page ----
     def handle(self, name, msg):
         """Returns False when the pages need no new state (stick positions, signal results)."""
-        if name == "drive":
-            self.drive(float(msg.get("x", 0)), float(msg.get("y", 0)))
-            return False
-        if name == "signal_result":
-            self.signal_result(msg)
-            return False
-        if name == "trial_start":
-            self.start_trial(msg.get("participant", ""), msg.get("condition", ""))
-        elif name == "trial_end":
-            self.end_trial("ended")
+        match name:
+            case "drive":
+                self.drive(float(msg.get("x", 0)), float(msg.get("y", 0)))
+                return False
+            case "signal_result":
+                self.signal_result(msg)
+                return False
+            case "trial_start":
+                self.start_trial(msg.get("participant", ""), msg.get("condition", ""))
+            case "trial_end":
+                self.end_trial("ended")
         return True
 
+    def position(self):
+        """The Sphero's floor position (x, y) in mm, or None while the camera can't see it."""
+        return None if self.fix is None else self.fix["mm"]
+
     def drive(self, x, y):
-        """The stick, sent to the Sphero unchanged."""
+        """The stick, sent to the Sphero (slowed if it would hit a wall). During a trial every stick
+        position is logged too, with the speed actually sent when that is less than the stick's."""
         heading, speed = stick_to_drive(x, y)
         if heading is not None:
             self.heading = heading
         self.speed = speed
         self.stick_t = self.clock()
-        self.sphero.drive(heading, speed)
+        barrier, sent, note = self._current_barrier(), speed, ""
+        if barrier is not None and self.position() is not None:
+            sent, note = barrier.limit(self.position(), heading, speed)
+        self.sphero.drive(heading, sent)
+        with self._lock:
+            if self.running:
+                self._row("stick", stick=(x, y), note=note)
 
     def start_trial(self, participant, condition):
         participant = re.sub(r"[^A-Za-z0-9_-]", "", str(participant))
         if not participant:
             self.log.emit("Type a participant ID (letters, digits, - or _) to start a trial", "warn")
             return
+        if condition == config.AUTO:            # the plan: this participant's next condition and its maze
+            path = self.out_dir / config.LOG_DIR / f"{participant}.csv"
+            done = self.trial if participant == self.participant and self.trial_log else TrialLog.count_trials(path)
+            turns = plan(participant, [item.id for item in self.state.bank])
+            if done >= len(turns):
+                self.log.emit(f"{participant} has done all {len(turns)} trials. Pick a condition to run another", "warn")
+                return
+            condition, maze_id = turns[done]
+            self.state.select_maze(maze_id)
         if condition not in config.CONDITIONS:
-            self.log.emit(f"Pick a condition: {', '.join(config.CONDITIONS)}", "warn")
+            self.log.emit(f"Pick a condition: {', '.join(config.CONDITIONS + (config.AUTO,))}", "warn")
             return
         if self.state.maze is None or self.state.layout is None:
             self.log.emit("There is no maze yet: finish the setup steps first", "warn")
@@ -147,8 +194,9 @@ class Study:
             self.violating = self.touching = False
             self.last_warn = self.last_pos = None
             lay = self.state.layout
-            self._row("trial_start", note=f"maze {lay.cols}x{lay.rows}, cell {lay.cell_mm:.0f} mm")
-        self.log.emit(f"Trial {self.trial} started: {participant}, {condition}")
+            self.maze_id = self.state.maze.maze_id
+            self._row("trial_start", note=f"maze {self.maze_id}: {lay.cols}x{lay.rows}, cell {lay.cell_mm:.1f} mm")
+        self.log.emit(f"Trial {self.trial} started: {participant}, {condition}, maze {self.maze_id}")
         if self.sphero.bolt is None:
             self.log.emit("The Sphero isn't connected", "warn")
         if self.fix is None:
@@ -257,23 +305,21 @@ class Study:
         """Give the trial's warning without waiting for it. Returns a note for the log."""
         self.signal_id += 1
         tag = f"#{self.signal_id} {self.condition}"
-        if self.condition == "haptic":
-            self.send({"type": "signal", "id": self.signal_id, "kind": "haptic",
-                       "ms": config.RUMBLE_MS, "strength": config.RUMBLE_STRENGTH})
-            return f"{tag}: sent to the page"
-        if self.condition == "audio":
-            self.send({"type": "signal", "id": self.signal_id, "kind": "audio",
-                       "hz": config.BEEP_HZ, "ms": config.BEEP_MS})
-            return f"{tag}: sent to the page"
-        if self.condition == "visual":
-            if self.head is None or not hasattr(self.head, "wiggle_antennas"):
+        match self.condition:
+            case "haptic":
+                self.send({"type": "signal", "id": self.signal_id, "kind": "haptic",
+                           "ms": config.RUMBLE_MS, "strength": config.RUMBLE_STRENGTH})
+                return f"{tag}: sent to the page"
+            case "visual" if self.head is None or not hasattr(self.head, "wiggle_antennas"):
                 return f"{tag}: not given, no Reachy"
-            if self._antennas_busy:
+            case "visual" if self._antennas_busy:
                 return f"{tag}: not given, antennas still moving"
-            self._antennas_busy = True
-            threading.Thread(target=self._wiggle, daemon=True).start()
-            return f"{tag}: antennas"
-        return f"{tag}: no warning by design"
+            case "visual":
+                self._antennas_busy = True
+                threading.Thread(target=self._wiggle, daemon=True).start()
+                return f"{tag}: antennas"
+            case _:
+                return f"{tag}: no warning by design"
 
     def _wiggle(self):
         try:
@@ -287,7 +333,7 @@ class Study:
         """True once the Sphero's centre is past the maze's near edge, in the exit cell's column."""
         lay = self.state.layout
         x0, y0 = lay.origin
-        exit_left = x0 + (lay.cols - 1) * lay.cell_mm
+        exit_left = x0 + self.state.maze.exit_col * lay.cell_mm
         return exit_left <= p[0] <= exit_left + lay.cell_mm and p[1] < y0 - config.SPHERO_MM / 2
 
     def _finish(self, reason):
@@ -300,15 +346,17 @@ class Study:
         self.sphero.drive(None, 0)
         self.log.emit(f"Trial {self.trial} over ({reason}): {self.warnings} warnings, {self.bumps} bumps")
 
-    def _row(self, event, p=None, h=None, note=""):
+    def _row(self, event, p=None, h=None, note="", stick=None):
         if self.trial_log is None:
             return
         self.trial_log.write({
             "wall_time": datetime.now().isoformat(timespec="milliseconds"),
             "t": round(self.clock() - self.t0, 3) if self.t0 is not None else "",
             "participant": self.participant, "trial": self.trial, "condition": self.condition,
-            "event": event,
+            "maze": self.maze_id, "event": event,
             "x_mm": "" if p is None else round(p[0], 1), "y_mm": "" if p is None else round(p[1], 1),
             "h_mm": "" if h is None else round(h, 1),
-            "heading": self.heading if self.speed else "", "speed": self.speed, "note": note,
+            "heading": self.heading if self.speed else "", "speed": self.speed,
+            "stick_x": "" if stick is None else round(stick[0], 3),
+            "stick_y": "" if stick is None else round(stick[1], 3), "note": note,
         })

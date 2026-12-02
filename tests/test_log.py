@@ -13,11 +13,11 @@ def test_emit_prints_and_delivers(capsys):
 
 
 def test_setup_prompts_are_printed(capsys):
-    s = AppState((1920, 1080), FakeHeadDriver(), LogBus(), k=2.5)
+    s = AppState((1920, 1080), FakeHeadDriver(), LogBus())
     s.start()
     s.handle_command("next")
     out = capsys.readouterr().out.splitlines()
-    assert out == ["pitch = 26", s.aim_prompt(), "Measure the rectangle on the floor and enter its size, then click Next"]
+    assert out == ["pitch = 26", s.aim_prompt(), s.prompt]
 
 
 def test_history_capped_and_replayed():

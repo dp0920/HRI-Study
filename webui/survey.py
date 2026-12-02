@@ -12,7 +12,6 @@ CONDITIONS = {
 }
 LETTERS = tuple(CONDITIONS)
 PRACTICE_CONDITION = "C" 
-STUDY_K = 1.5
 
 ORDERS = {i + 1: list(p) for i, p in enumerate(
     [("A", "B", "C"), ("B", "C", "A"), ("C", "A", "B"), ("A", "C", "B"), ("B", "A", "C"), ("C", "B", "A")])}
@@ -278,4 +277,4 @@ class Session:
 
 def definitions():
     """Everything the pages need to draw the forms and the researcher panel."""
-    return {"surveys": SURVEYS, "orders": ORDERS, "conditions": CONDITIONS, "study_k": STUDY_K}
+    return {"surveys": SURVEYS, "orders": ORDERS, "conditions": CONDITIONS}

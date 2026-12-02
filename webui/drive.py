@@ -5,8 +5,8 @@ turns it into a Sphero heading and speed (sent with set_heading / set_speed, so 
 rolling until the next command).
 
 Directions are as the camera sees the floor: pushing the stick up drives the Sphero away from the
-camera, right drives it right. For that, heading 0 must point away from the camera: before
-connecting, set the Sphero down with its blue tail light facing the camera.
+camera, right drives it right. The Sphero's own heading 0 points wherever it faced when it connected,
+so SpheroService.aim measures the difference with the camera and turns every heading by it.
 """
 import math
 

@@ -1,8 +1,5 @@
-import subprocess
-import sys
 import threading
 import time
-import urllib.request
 from typing import Protocol
 
 import cv2
@@ -42,11 +39,14 @@ class FakeHeadDriver:
 
 
 class FakeFrameSource:
-    """A grey floor seen at an angle, with a dark rectangle to calibrate on and a sphero."""
+    """A grey floor seen at an angle, with a dark 123 mm square (the marker) to calibrate on, and a sphero
+    standing on the entrance of the first bank maze. The geometry is a real camera's: 610 mm up, looking
+    down 26 degrees, focal length 1000 px, with the square 900 mm out."""
 
-    # corners of the drawn rectangle as fractions of the frame, in calibration click order:
+    # corners of the drawn square as fractions of the frame, in calibration click order:
     # near-left, near-right, far-right, far-left
-    RECT = ((0.344, 0.833), (0.656, 0.833), (0.578, 0.574), (0.422, 0.574))
+    RECT = ((0.471739, 0.602849), (0.528261, 0.602849), (0.52575, 0.553574), (0.47425, 0.553574))
+    SPHERO = (0.392864, 0.316481)         # the entrance cell of a maze lying 80 mm beyond the square
 
     def __init__(self, width=1920, height=1080, head=None):
         self.w, self.h, self.head = width, height, head
@@ -59,14 +59,19 @@ class FakeFrameSource:
         """The rectangle's corners in frame pixels, in calibration click order."""
         return [(x * self.w, y * self.h) for x, y in self.RECT]
 
+    def sphero_center(self):
+        """Where the fake sphero's centre is drawn, in frame pixels (shifted by the head pitch)."""
+        shift = int((self.head.get_pitch() - config.PITCH) * 12) if self.head else 0
+        return int(self.w * self.SPHERO[0]), int(self.h * self.SPHERO[1]) - shift
+
     def size(self):
         return self.w, self.h
 
     def get_frame(self):
         self.count += 1
         frame = self.table.copy()
-        shift = int((self.head.get_pitch() - config.PITCH) * 12) if self.head else 0
-        cv2.circle(frame, (self.w // 2, int(self.h * 0.7) - shift), self.h // 36, (70, 70, 75), -1, cv2.LINE_AA)
+        cv2.circle(frame, self.sphero_center(), self.h // 36, (70, 70, 75), -1, cv2.LINE_AA)
+        cv2.circle(frame, self.sphero_center(), self.h // 90, (255, 0, 255), -1, cv2.LINE_AA)   # its light
         cv2.putText(frame, f"FAKE frame {self.count}", (20, self.h - 24),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.9, (90, 90, 90), 2)
         return frame
@@ -131,12 +136,6 @@ def make_camera_backends(name):
 
 # real Reachy Mini
 
-def daemon_running():
-    try:
-        return b"running" in urllib.request.urlopen(config.DAEMON_STATUS_URL, timeout=2).read()
-    except Exception:
-        return False
-
 
 class ReachyFrameSource:
     def __init__(self, mini):
@@ -160,15 +159,51 @@ class ReachyFrameSource:
 
 
 class ReachyHeadDriver:
-    def __init__(self, mini):
+    """Tilts the Reachy's head. Moves run one at a time on a worker thread, and only the latest request
+    counts, so ten quick key presses make one smooth move to the last pitch instead of ten overlapping
+    ones. Each move is a full level pose (no roll, no turn), and the head's real pose is read back: a head
+    that ends up rolled or off by more than TOLERANCE_DEG is reported (sending it again does not help)."""
+
+    TOLERANCE_DEG = 1.5
+
+    def __init__(self, mini, warn=print):
         self.mini = mini
-        self.pitch = 0.0
+        self.warn = warn                # called with a message; the server points it at the page log
+        self.pitch = 0.0                # the last pitch asked for
+        self._wanted = None
+        self._wake = threading.Event()
+        threading.Thread(target=self._run, daemon=True).start()
 
     def set_pitch(self, degrees):
+        self.pitch = self._wanted = degrees
+        self._wake.set()
+
+    def _run(self):
+        while True:
+            self._wake.wait()
+            self._wake.clear()
+            try:
+                self._move(self._wanted)
+            except Exception as error:      # a daemon hiccup must not kill the thread
+                self.warn(f"head move failed: {error}")
+
+    def _actual_degrees(self):
+        """(roll, pitch, yaw) of the head right now, in degrees."""
+        from reachy_mini.utils.rotation import Rotation
+        pose = np.asarray(self.mini.get_current_head_pose())
+        return Rotation.from_matrix(pose[:3, :3]).as_euler("xyz", degrees=True)
+
+    def _move(self, degrees):
         from reachy_mini.utils import create_head_pose
-        pose = create_head_pose(x=config.HEAD_X_MM, pitch=degrees, mm=True, degrees=True)
+        pose = create_head_pose(x=config.HEAD_X_MM, roll=0, pitch=degrees, yaw=0, mm=True, degrees=True)
         self.mini.goto_target(head=pose, duration=0.3)
-        self.pitch = degrees
+        if self._wanted != degrees:
+            return                          # a newer request is waiting: go straight to it
+        time.sleep(0.15)
+        roll, pitch, yaw = self._actual_degrees()
+        if max(abs(roll), abs(yaw), abs(pitch - degrees)) > self.TOLERANCE_DEG:
+            self.warn(f"the head did not settle where it was told: roll {roll:.1f}, pitch {pitch:.1f} "
+                      f"(asked {degrees:g}), turn {yaw:.1f} degrees")
 
     def get_pitch(self):
         return self.pitch
@@ -181,10 +216,11 @@ class ReachyHeadDriver:
             self.mini.goto_target(antennas=np.array(target), duration=seconds)
 
 
-def make_reachy_backends(project_root):
+def make_reachy_backends():
     from reachy_mini import ReachyMini
+    from camera import CameraExposure   # src/reachy/camera.py; the same setup `main.py --camera reachy` does
     try:
-        subprocess.run([sys.executable, str(project_root / "reachy_setup.py")], check=True, timeout=15)
+        CameraExposure().enable()
     except Exception as exc:
         print(f"warning: camera exposure helper failed ({exc}); the image may be darker", flush=True)
     mini = ReachyMini()
