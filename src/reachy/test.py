@@ -41,10 +41,15 @@ class SimulatedCamera:
                          [0, f * -s + cy * c, f * c * h + cy * s * h],
                          [0, c, s * h]], np.float64)
 
-    def clicks(self, y_ref, noise_px, rng):
-        """Where a person would click the 4 corners of the sheet lying y_ref mm out, centred."""
+    def clicks(self, y_ref, noise_px, rng, sheet_deg=0.0):
+        """Where a person would click the 4 corners of the sheet lying y_ref mm out, centred, turned
+        by sheet_deg on the floor."""
         x0 = -REF_W / 2
         corners = [(x0, y_ref), (x0 + REF_W, y_ref), (x0 + REF_W, y_ref + REF_D), (x0, y_ref + REF_D)]
+        t = math.radians(sheet_deg)
+        centre = np.array([0.0, y_ref + REF_D / 2])
+        turn = np.array([[math.cos(t), -math.sin(t)], [math.sin(t), math.cos(t)]])
+        corners = [tuple(centre + turn @ (np.array(c) - centre)) for c in corners]
         px, _ = FloorPlane(self.homography(), (0, y_ref)).project(corners)
         return px + rng.normal(0, noise_px, px.shape)
 
@@ -93,6 +98,114 @@ class FloorPerspectiveTests(unittest.TestCase):
     def top_row(layer):
         """First image row that has any maze line in it."""
         return int(np.nonzero(layer.any(axis=(1, 2)))[0].min())
+
+    def test_maze_lines_do_not_slant_when_the_sheet_is_laid_crooked(self):
+        """The camera has no roll, so lines across the view must come out level however the sheet
+        sits on the floor. Click noise tilts the estimated horizon a little (about 1 degree for half
+        a pixel on a sheet this small), so the allowed slant grows with it."""
+        camera = SimulatedCamera(26, 610, 1000)
+        for noise, allowed in ((0.0, 2), (0.5, 40)):
+            for degrees in (0, 5, -8, 15):
+                with self.subTest(noise=noise, sheet_deg=degrees):
+                    clicks = camera.clicks(900, noise, np.random.default_rng(0), sheet_deg=degrees)
+                    floor = FloorPlane.from_clicks(clicks, REF_W, REF_D)
+                    layout = floor.layout_maze(FW, FH, 2.5 * SPHERO_MM)
+                    self.assertIsNotNone(layout)
+                    x0, y0 = layout.origin
+                    w, d = layout.cols * layout.cell_mm, layout.rows * layout.cell_mm
+                    (nl, nr, fr, fl), _ = floor.project([(x0, y0), (x0 + w, y0), (x0 + w, y0 + d), (x0, y0 + d)])
+                    self.assertLessEqual(abs(nl[1] - nr[1]), allowed, "near wall slants")
+                    self.assertLessEqual(abs(fl[1] - fr[1]), allowed, "far wall slants")
+                    self.assertGreater(nr[0], nl[0])
+                    self.assertLess(fl[1], nl[1])              # far is higher in the picture
+
+    def test_a_fixed_maze_lies_just_beyond_the_reference_and_always_in_the_same_place(self):
+        camera = SimulatedCamera(26, 610, 1000)
+        cell = 1.5 * SPHERO_MM
+        gap = 80.0
+        layouts = []
+        for seed in range(4):                                     # different click noise, same sheet
+            clicks = camera.clicks(900, 0.5, np.random.default_rng(seed))
+            floor = FloorPlane.from_clicks(clicks, REF_W, REF_D, frame_size=(FW, FH))
+            layout = floor.place_maze(6, 6, cell, 0, REF_D, gap, FW, FH)
+            self.assertIsNotNone(layout, seed)
+            cx, cy = floor.ref_center_mm
+            x0, y0 = layout.origin
+            self.assertAlmostEqual(x0 + 6 * cell / 2, cx, places=6)             # centred on the reference
+            self.assertAlmostEqual(y0, cy + REF_D / 2 + gap, places=6)          # just beyond its far edge
+            self.assertEqual((layout.cols, layout.rows, layout.cell_mm), (6, 6, cell))
+            layouts.append(layout)
+        # relative to the reference it is identical every time: only the reference's own position varies
+        self.assertEqual({(l.cols, l.rows, round(l.cell_mm, 6)) for l in layouts}, {(6, 6, cell)})
+
+    def test_a_fixed_maze_that_does_not_fit_on_the_floor_is_refused(self):
+        camera = SimulatedCamera(26, 610, 1000)
+        clicks = camera.clicks(900, 0.5, np.random.default_rng(0))
+        floor = FloorPlane.from_clicks(clicks, REF_W, REF_D, frame_size=(FW, FH))
+        cell = 1.5 * SPHERO_MM
+        self.assertIsNotNone(floor.place_maze(6, 6, cell, 0, REF_D, 80.0, FW, FH))
+        self.assertIsNone(floor.place_maze(30, 30, cell, 0, REF_D, 80.0, FW, FH))       # far too big
+        self.assertIsNone(floor.place_maze(6, 6, cell, 0, REF_D, 5000.0, FW, FH))       # way past the horizon
+        self.assertIsNone(floor.place_maze(6, 6, cell, 0, REF_D, 80.0, FW, FH, y_max_mm=floor.ref_center_mm[1] + 300))
+
+    def test_camera_fit_makes_lines_exactly_level_and_survives_noisy_clicks(self):
+        """With the frame size, the floor is a roll-free camera fitted to the clicks: lines across the
+        view are level to the pixel, and a maze is found even where the plain 4-point homography,
+        thrown by click noise, finds none."""
+        camera = SimulatedCamera(26, 610, 1000)
+        for noise in (0.5, 1.0, 2.0, 3.0):
+            for degrees in (0, 15):
+                for seed in range(4):
+                    with self.subTest(noise=noise, sheet_deg=degrees, seed=seed):
+                        clicks = camera.clicks(900, noise, np.random.default_rng(seed), sheet_deg=degrees)
+                        floor = FloorPlane.from_clicks(clicks, REF_W, REF_D, frame_size=(FW, FH))
+                        layout = floor.layout_maze(FW, FH, 2.5 * SPHERO_MM)
+                        self.assertIsNotNone(layout)
+                        x0, y0 = layout.origin
+                        w, d = layout.cols * layout.cell_mm, layout.rows * layout.cell_mm
+                        (nl, nr, fr, fl), _ = floor.project([(x0, y0), (x0 + w, y0), (x0 + w, y0 + d), (x0, y0 + d)])
+                        self.assertLess(abs(nl[1] - nr[1]), 0.01)
+                        self.assertLess(abs(fl[1] - fr[1]), 0.01)
+                        self.assertGreater(nr[0], nl[0])
+                        self.assertLess(fl[1], nl[1])
+                        self.assertGreater(fr[0] - fl[0], 0)              # the far side is not mirrored
+
+    def test_camera_fit_reproduces_the_clicked_sheet(self):
+        camera = SimulatedCamera(26, 610, 1000)
+        clicks = camera.clicks(900, 0.5, np.random.default_rng(0), sheet_deg=10)
+        floor = FloorPlane.from_clicks(clicks, REF_W, REF_D, frame_size=(FW, FH))
+        cx, cy = floor.ref_center_mm
+        sheet = [(cx + dx * REF_W / 2, cy + dy * REF_D / 2) for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        # the fitted floor puts the sheet back where it was clicked, to within the click noise
+        turned = None
+        for yaw in np.radians(np.arange(-45, 46, 0.5)):
+            c, s = math.cos(yaw), math.sin(yaw)
+            pts = [(cx + c * dx * REF_W / 2 - s * dy * REF_D / 2, cy + s * dx * REF_W / 2 + c * dy * REF_D / 2)
+                   for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            px, _ = floor.project(pts)
+            err = np.abs(px - np.array(clicks)).max()
+            if turned is None or err < turned:
+                turned = err
+        self.assertLess(turned, 3.0)
+
+    def test_a_rolled_camera_falls_back_to_the_plain_homography(self):
+        """The model has no roll. If the picture is rolled (a phone held crooked) it cannot fit the
+        corners, so the exact 4-point homography is used instead of a wrong floor."""
+        camera = SimulatedCamera(26, 610, 1000)
+        clicks = camera.clicks(900, 0.0, np.random.default_rng(0))
+        a = math.radians(12)
+        turn = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+        centre = np.array([FW / 2, FH / 2])
+        rolled = (np.asarray(clicks) - centre) @ turn.T + centre
+        floor = FloorPlane.from_clicks(rolled, REF_W, REF_D, frame_size=(FW, FH))
+        self.assertIsNotNone(floor)
+        cx, cy = floor.ref_center_mm
+        # the exact homography maps the sheet's corners (in the levelled axes) onto the clicks
+        best = min(np.abs(floor.project([(cx + math.cos(t) * dx * REF_W / 2 - math.sin(t) * dy * REF_D / 2,
+                                          cy + math.sin(t) * dx * REF_W / 2 + math.cos(t) * dy * REF_D / 2)
+                                         for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])[0] - rolled).max()
+                   for t in np.radians(np.arange(-60, 61, 0.25)))
+        self.assertLess(best, 1.0)
 
     def test_maze_stays_below_the_true_horizon(self):
         for case in self.CASES:
