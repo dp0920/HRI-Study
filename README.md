@@ -26,6 +26,7 @@ sphero is controlled over Bluetooth LE.
 | `src/reachy/maze.py` | Random maze generation |
 | `src/reachy/camera.py` | The `Camera` base class (and `Head`, for a tiltable camera), the webcam and iPhone cameras, the Reachy exposure helper |
 | `src/reachy/robot.py` | The Reachy as a `Camera` and a `Head`. Run it directly to tilt the head and raise the antennas |
+| `src/reachy/daemon.py` | `ReachyDaemon`: starts and stops the Reachy daemon, wakes and parks the robot, keeps the time-stamped daemon log |
 | `src/reachy/test.py` | Unit tests that need no hardware (simulated camera, maze, camera classes): `python src/reachy/test.py` |
 | `src/sphero/` | Sphero BOLT connection and speed diagnostic |
 | `requirements.txt` | Packages for Route A and the Sphero |
@@ -57,7 +58,9 @@ Packages are installed in your camera route below. Run everything from the proje
 environment activated (otherwise: `No module named 'cv2'`), or call its Python directly
 (`.venv/bin/python main.py iphone`; `.venv\Scripts\python main.py iphone` on Windows).
 
-On macOS, if this fails with a `pyexpat` / `libexpat` error, see "macOS notes and fixes".
+On macOS, if creating the environment or `pip install` fails with a `pyexpat` / `libexpat` error, or
+with `ValueError: invalid literal for int() with base 10: ''` from `truststore`, see "macOS notes and
+fixes". Install with `python -m pip`, not the `pip` command, when that fix applies.
 
 ### 2. Camera setup: choose one route
 
@@ -140,14 +143,17 @@ It must live at `src/reachy/uvc-util/`. Building needs the Xcode command line to
 touching the surface. Keep clear space in front of the head so it does not touch the front section
 when it tilts. Leave it plugged in.
 
-**B5. Start the daemon.** In its own terminal tab, with the environment activated, and leave it running:
+**B5. Start the daemon.** In its own terminal tab, from the project folder, and leave it running:
 
 ```bash
-reachy-mini-daemon
+./start_daemon.sh
 ```
 
 Check it: `curl http://localhost:8000/api/daemon/status` should show `"state":"running"`.
-(On macOS, if it fails with a `pyexpat` error, see "macOS notes and fixes".)
+
+On macOS, always start the daemon with this script, never by running `reachy-mini-daemon` yourself.
+The script works around a Homebrew Python / libexpat mismatch that otherwise crashes the daemon with
+a `pyexpat` error (see "macOS notes and fixes"). It does not need the environment activated.
 
 **B6. Start the program and angle the camera.** In another tab, with the environment activated:
 
@@ -171,7 +177,8 @@ Next: "3. The play area".
 1. Put the play surface in front of the camera, evenly lit, with no glare.
 2. Put the Sphero BOLT on it, inside the camera's view, with a few sphero diameters of free space around it.
 3. Lay a rectangle of known size flat on the floor where the maze will go, about 600 x 400 mm (tape
-   it out or use poster board), with its sides parallel and perpendicular to the camera's direction.
+   it out or use poster board), roughly square to the camera's direction (a few degrees off is fine: the maze is
+   levelled to the camera's left-right, not to the sheet).
    Set `ref_w_mm` (left-right) and `ref_d_mm` (away from the camera) in `MazeARConfig`
    (`src/reachy/maze_ar.py`) to its size. See "Floor calibration".
 4. Do not move the camera, the surface or the rectangle after calibrating. If anything moves,
@@ -245,6 +252,11 @@ The program needs to know how the floor maps into the image so the maze lies on 
 horizon. You give it that with the four clicks on the rectangle (near-left, near-right, far-right,
 far-left); a wrong order is rejected with a message in the terminal.
 
+In the web UI the floor is fitted as a camera with no roll (focal length, tilt, height and where the
+reference lies), so lines across the view come out exactly level however the reference sits or the clicks
+scatter. If the corners do not fit such a camera (a phone held rolled by more than about 5 degrees), it falls
+back to the plain homography through the four points.
+
 **Use a big rectangle**, about 600 x 400 mm or more. A small one (such as a sheet of paper) makes the
 horizon estimate unreliable, so the maze may be tiny or not appear. If that happens, press `c` and
 click the corners again, more carefully.
@@ -294,10 +306,12 @@ Harmless; rolling is unaffected.
 Camera) and Bluetooth (Privacy & Security → Bluetooth). Without Bluetooth, the sphero scan finds
 nothing or fails. Without Camera, a phone or webcam will not open.
 
-**`ImportError ... pyexpat ... Symbol not found: _XML_SetAllocTrackerActivationThreshold`.**
+**`ImportError ... pyexpat ... Symbol not found: _XML_SetAllocTrackerActivationThreshold`**, or
+**`ValueError: invalid literal for int() with base 10: ''`** from pip's `truststore`.
 Seen with Homebrew Python 3.14.10 on macOS 26.2: the system `/usr/lib/libexpat.1.dylib` is older than
 the one this Python build expects, so anything that imports `xml` breaks, including
-`python3 -m venv` (an `ensurepip` error), `pip` and `reachy-mini-daemon`. Install a current expat and
+`python3 -m venv` (an `ensurepip` error), `pip` (the `truststore` error, because `plistlib` cannot
+load and `platform.mac_ver()` comes back empty) and `reachy-mini-daemon`. Install a current expat and
 point the dynamic linker at it for the affected commands:
 
 ```bash
@@ -306,16 +320,23 @@ export EXPAT_LIB="$(brew --prefix expat)/lib"      # /opt/homebrew/opt/expat/lib
 
 # creating the environment (once)
 DYLD_LIBRARY_PATH="$EXPAT_LIB" python3 -m venv .venv
-DYLD_LIBRARY_PATH="$EXPAT_LIB" .venv/bin/pip install -r requirements.txt   # or requirements-reachy.txt
+
+# installing or updating packages (any time requirements change)
+DYLD_LIBRARY_PATH="$EXPAT_LIB" .venv/bin/python -m pip install -r requirements.txt   # or requirements-reachy.txt, webui/requirements.txt
 
 # starting the Reachy daemon (every time)
-DYLD_LIBRARY_PATH="$EXPAT_LIB" .venv/bin/python -c "import sys; from reachy_mini.daemon.app.main import main; sys.exit(main())"
+./start_daemon.sh
 ```
 
-Once the environment exists, the variable is not needed to run the maze or sphero programs, only the
-daemon. Use the `python -c` line above rather than setting the variable and running
-`reachy-mini-daemon`: that command starts with `#!/bin/sh`, and macOS strips `DYLD_*` variables when
-it launches a protected shell, so the setting never arrives.
+Once the environment exists, the variable is not needed to run the maze, sphero or web UI programs.
+It is needed for `pip install` and for the daemon.
+
+Always call Python directly (`.venv/bin/python -m pip ...`, as above) rather than the `pip` or
+`reachy-mini-daemon` commands: those scripts start with `#!/bin/sh`, and macOS strips `DYLD_*`
+variables when it launches a protected shell, so the setting never arrives. `./start_daemon.sh` does
+this for you (it sets the variable and calls Python directly), so use it and never run
+`reachy-mini-daemon` yourself. A permanent fix needs a Homebrew or macOS update that puts the two
+expat versions back in line.
 
 **`BleakCharacteristicNotFoundError: Characteristic 00010002-... was not found`.** An intermittent
 macOS Bluetooth failure right after connecting. The sphero program retries automatically. If it keeps
@@ -338,28 +359,82 @@ Code in `webui/`.
 
 ```bash
 source reachy-env/bin/activate
-pip install -r requirements.txt -r webui/requirements.txt   # once
+pip install -r requirements.txt -r webui/requirements.txt   # once (macOS pyexpat error: see "macOS notes and fixes")
 
 python -m webui --backend iphone --sphero SB-69F1   # iPhone on a USB cable
 python -m webui --backend webcam --camera 0         # any webcam by index
-python -m webui --backend reachy                    # Reachy Mini (./start_daemon.sh must be running)
+python -m webui --backend reachy                    # Reachy Mini (starts the daemon for you)
 python -m webui                                     # simulated camera, no hardware
-# open http://localhost:8765   (options: --port, --k 1.5 for the study cell size)
+# open http://localhost:8765   (options: --port, --maze N for the first maze)
 ```
 
-The page prompts you through four steps:
+With `--backend reachy` the program starts the daemon itself (`ReachyDaemon` in `src/reachy/daemon.py`, which
+runs `./start_daemon.sh`) and wakes the robot. If a daemon is already running (for example one you started in
+another tab) it is used instead. When you quit with Ctrl+C the Reachy is put to sleep (head down, motors
+off), and then the daemon is stopped, whoever started it.
 
-1. **Aim**: point the camera at the floor so the Sphero and a rectangle of known size are in view.
-2. **Rectangle**: enter the rectangle's size in mm, or pick a preset (600 x 400 poster, US Letter, A4).
-3. **Corners**: click its corners on the video: near-left, near-right, far-right, far-left.
-4. **Check**: put the Sphero in a cell; each should be about 2.5 Spheros wide. Then click **Looks right**.
+The daemon's output goes to `logs/<date>_<time>-daemon.log`, one file per run. Every line starts with the local
+time, in the same format as the `wall_time` column of `logs/<participant>.csv`, so a Reachy problem can be
+matched to the trial rows around it: search the daemon log for `ERROR` or `WARNING` and compare the times with
+the trial's `trial_start` and `trial_end` rows. (A daemon that was already running writes wherever it was
+started, so its output is not captured.) While the program runs it also watches the daemon: if the daemon stops
+answering, which it does when the robot's motors stop responding (a USB or power problem), the page shows a red
+bar saying so instead of the head just not moving. The log then has `Motor communication error! Check
+connections and power supply`.
 
-After that, click the video where the floor ends to keep the maze off a wall. In the Sphero panel,
-type its name (printed on it, e.g. `SB-69F1`; or pass `--sphero`), click **Connect**, then
+The page prompts you through three steps. The reference is always an ArUco marker whose black square is
+123 mm (`MARKER_MM` in `webui/config.py`); there is nothing to enter.
+
+1. **Aim**: point the camera at the floor so the Sphero and the ArUco marker are in view.
+2. **Corners**: click **Detect marker**: the camera finds the corners itself. (Or click the corners by
+   hand: near-left, near-right, far-right, far-left.)
+3. **Check**: the study's maze is drawn on the floor just beyond the marker. Check that it lies flat and
+   that its cells look about 2.5 Spheros wide, then click **Looks right**. Before each trial, put the
+   Sphero on the entrance (the gap in the far wall, far-left).
+
+**The study's mazes are fixed.** Every participant gets exactly the same walls, the same size and the same
+place relative to the marker: the maze is centred on the marker, its near edge 80 mm (`MAZE_GAP_MM`) past
+the marker's far edge, so nothing about it depends on where the Sphero was or how the camera was aimed.
+The only thing the marker supplies is the scale in mm. There are 3 mazes in `webui/maze_bank_data.py`,
+one per warning condition (6 x 6 cells; entrance far-left, exit near-right; cells 2.5 Spheros = 182.5 mm,
+so 55 mm of clearance either side of the 73 mm Sphero). They were generated, not drawn by hand, to be the
+same difficulty (every metric below is equal across all 3) yet different layouts (no two share more than
+75% of their passages, over every rotation and flip that keeps entrance and exit):
+
+| metric | value | meaning |
+|---|---|---|
+| path | 23 | cells on the way from entrance to exit |
+| turns | 14 | corners on that way |
+| dead ends | 4 | cells with one opening, off the way |
+| decisions | 3 | cells on the way with 3 or more openings |
+| straight | 4 | longest straight run, in cells |
+
+**Which maze, which warning.** Leave the Warning box on *Planned*. Every participant starts with
+**baseline** (no warning), so you capture how they do unaided; the other two warnings follow in a random
+order, and the three mazes are shuffled into an independent random order (so which maze goes with which
+warning is random). The shuffles are seeded from the participant ID and `STUDY_SEED`, so the same ID always
+gets the same plan. **Start trial** runs the participant's next unfinished trial, switches the maze on the
+floor to its own, and refuses once all three are done. The count comes from the participant's CSV, so a
+restart carries on. A trial that is ended early still counts. Picking a warning by hand skips the plan (for
+practice), using whichever maze the Maze box or `n` shows. The maze number is a column of the trial CSV
+(`maze`). Do not regenerate the bank once trials have started: `python -m webui.maze_bank --show` prints it,
+and `python -m webui.maze_bank` (asks you to type `replace` first) makes a new one from a seed.
+If the maze does not fit in view beyond the marker, the page says so: move the marker nearer the camera
+or aim the camera so more floor is in view.
+
+**ArUco marker as the reference.** A printed or displayed ArUco marker (4x4 dictionary, id 0) is found to a
+fraction of a pixel. Its black square must really be 123 mm: **measure it with a ruler**, and if it differs
+change `MARKER_MM`. To print one: `python -m webui.marker --size-mm 123`, at 100% ("actual size", not "fit
+to page"). The marker can lie at any angle to the camera, because the maze is levelled to the picture. Keep
+glare off it. A bigger marker is more accurate: with a small one, a fraction of a pixel of error in the
+corners moves the far end of the maze by a few centimetres, because the maze is measured from the marker.
+
+Optionally, once the setup is done, click the video where the floor ends (a wall); if the maze would
+run past it, no maze fits. In the Sphero panel, type its name (printed on it, e.g. `SB-69F1`; or pass `--sphero`), click **Connect**, then
 **Test roll**. To drive it and run trials, see "Driving and the study" below.
 
-Keys work anywhere on the page except in text boxes: `=`/`-` cell size, `n` new maze, `c` click
-the corners again, `p` screenshot (`screenshots/maze_<date>_<time>.png`), `f` raw frame
+Keys work anywhere on the page except in text boxes: `n` next maze, `c` detect the marker
+again, `p` screenshot (`screenshots/maze_<date>_<time>.png`), `f` raw frame
 (`snapshot.png`), and `w`/`s` tilt (Reachy only). Stop the server with Ctrl+C. Tests: see
 `tests/README.md` (`pytest -q tests` and `node --test tests/js/*.test.mjs`).
 
@@ -372,31 +447,54 @@ participant when a wall hit is predicted, and logs every trial. Code: `webui/dri
 **Running a trial**
 
 1. Finish the four setup steps so the maze lies on the floor.
-2. Aim the Sphero: put it at the start with its **blue tail light facing the camera**, then click
-   **Connect**. Pushing the stick up then drives it away from the camera, as on the screen.
+2. Aim the Sphero: put it on the entrance and click **Connect**. Then, once the page shows the ring on it
+   (the camera sees its light), click **Aim Sphero**. It rolls forward for about 0.7 s, the camera sees
+   which way it really went, and from then on every heading is turned by the difference. Pushing the
+   stick up then drives it away from the camera, and down toward it, however the Sphero was facing when
+   it connected. Rolling moved it, so put it back on the entrance. Aim again if the direction ever drifts
+   (a hard knock, or a long session). Aiming is not possible during a trial, and a new connection forgets it.
 3. Connect the controller (USB cable or Bluetooth) and press any button on it. The Study panel
    shows its name. Use Chrome or Safari 16.4+; Firefox cannot vibrate controllers.
-4. Click the page once. Browsers block sound until you do.
-5. Type the participant ID, pick the warning, click **Start trial**. A trial ends when the Sphero
-   leaves through the exit (near-right), after 60 s, or with **End trial**.
+4. Type the participant ID, leave the warning on *Planned*, click **Start trial**. A trial ends when the Sphero
+   leaves through the exit (near-right), after 60 s, or with **End trial**. A large clock counts down on the video
+   (red for the last 10 s). A warning from the server (for example a missing participant ID) is shown in a
+   red bar at the top of the page for a few seconds.
 
 **How it works**
 
 - **Driving.** The page sends the left stick 10 times a second; the server turns it into a heading
-  and speed and sends it to the Sphero unchanged (`set_heading` + `set_speed`). If the page goes
+  and speed and sends them to the Sphero (`set_heading` + `set_speed`), except that the speed is cut while a
+  wall hit is predicted (see **Slowing**, below). If the page goes
   quiet for 0.5 s (tab hidden, controller unplugged), the Sphero stops.
-- **Tracking.** 15 times a second the server finds the Sphero in the video (Hough circles, sized
-  from the floor calibration) and turns the bottom of the ball into floor mm. The page shows it as
-  a ring: blue, or red while a wall hit is predicted.
-- **Warning-only CBF.** For each wall, h = distance - (Sphero radius + half the drawn wall + 10 mm).
+- **Tracking.** When the Sphero connects, its whole 8x8 LED matrix is set to bright magenta (`TRACK_LED_RGB` in
+  `webui/config.py`). 15 times a second the server looks for a magenta blob in the video, takes the
+  bottom of the ball (where it touches the floor, sized from the floor calibration) and turns it into
+  floor mm. The page shows it as a ring: blue, or red while a wall hit is predicted. During a trial the ring stays blue, because a red ring would be a visual warning in every condition. A chrome ball on
+  grey carpet gave a circle detector nothing to find, so the light is what the tracker sees: do not
+  cover the Sphero, and keep other magenta things out of the picture. If the ring is missing, check
+  that the Sphero is connected (its light is magenta), and change `TRACK_LED_RGB` to a colour nothing
+  else in the room has.
+- **Wall prediction (CBF).** For each wall, h = distance - (Sphero radius + half the drawn wall + 5 mm).
   A stick command that breaks dh/dt >= -alpha * h for some wall (alpha = 2/s) is a predicted wall
-  hit: roughly, the Sphero would reach that wall within half a second. The command is never changed.
-- **Warnings**, at most one per 0.75 s: haptic = controller vibration (250 ms), audio = 880 Hz beep
-  from the laptop (150 ms), visual = one +/-20 degree antenna swing (Reachy backend only), baseline =
-  none.
-- **Log**: `logs/<participant>.csv`, one row per event: `trial_start`, `pos` (5 times a second),
-  `predicted_hit`, `signal_result` (did the vibration or beep play), `bump`, `trial_end` (exit,
-  timeout or ended).
+  hit: roughly, the Sphero would reach that wall within half a second. Once it is already inside a wall's margin (nudged in, or tracked there), the only
+  rule is that it must not go further in, so it can always back out or slide along the wall.
+- **Backing out of a wall**, in every condition: while the tracked Sphero overlaps a drawn wall it only
+  moves for a stick pointing away from that wall (within `ESCAPE_CONE_DEG`, 60 degrees, of straight
+  out; at a corner, out of the corner); any other stick position stops it. So the only way out is back
+  the way it came. As soon as it is clear of the wall the normal rules return. Logged as
+  `in a wall: only away from it` on the stick rows.
+- **Slowing**, in every condition (baseline too): while the stick's command is a predicted wall hit, the
+  Sphero is sent only `HIT_SPEED_FACTOR` (0.3) of the speed, with the same heading. At that factor it
+  nearly stops, because the Sphero barely moves below speed ~40. Set it to 0 to stop outright, or to 1 to
+  turn the slowing off. It needs the camera to see the Sphero: with no tracking, nothing is slowed. A
+  command is only ever slowed, never turned. The stick's own speed is what is judged and logged.
+- **Warnings**, at most one per 0.75 s: haptic = controller vibration (250 ms), visual = one +/-20 degree
+  antenna swing (Reachy backend only), baseline = none.
+- **Log**: `logs/<participant>.csv`, one row per event: `trial_start`, `stick` (the controller's left
+  stick, `stick_x`/`stick_y`, about 10 a second; the note says `slowed to N` when the speed was cut),
+  `pos` (5 times a second), `predicted_hit` (a wall hit was predicted: the warning goes out),
+  `signal_result` (did the vibration play), `bump` (the tracked Sphero touched a wall), `trial_end`
+  (exit, timeout or ended). Every row also has the participant, trial, condition and maze.
 
 Settings are in `webui/config.py`. Measure `MM_PER_S_PER_SPEED` on your floor first (full stick for
 1 s, distance in mm / `DRIVE_MAX_SPEED`): it sets how early the warnings come.
