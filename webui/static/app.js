@@ -58,6 +58,7 @@ function render(s) {
   renderSetup(s);
   renderSphero(s.sphero);
   renderStudy(s.study);
+  renderSession(s.survey, s);
 
   drawOverlay($("overlay"), s, track);
   drawMinimap($("minimap"), s);
@@ -151,6 +152,85 @@ function renderTrial(t) {
   $("participant").disabled = $("condition").disabled = t.running;
   $("trial-stats").textContent = t.trial ? `${t.condition}: ${t.warnings} warnings, ${t.bumps} bumps` : "";
 }
+
+let surveyDefs = null;
+let surveyDefsLoad = null;
+let currentRound = null;
+
+async function renderSession(sv, s) {
+  $("session").hidden = !sv;
+  if (!sv) return;
+  surveyDefsLoad ||= fetch("/api/survey").then((r) => r.json()).then((defs) => {
+    for (const [n, letters] of Object.entries(defs.orders)) {
+      const names = letters.map((l) => defs.conditions[l].name);
+      $("order").append(new Option(`${n}: ${names.join(" → ")}`, n));
+    }
+    surveyDefs = defs;
+  });
+  await surveyDefsLoad;
+  if (sv !== state.survey) return;  // a newer state arrived while loading
+  $("results-dir").textContent = sv.results.dir;
+
+  const started = Boolean(sv.participant);
+  $("session-body").hidden = !started;
+  $("session-hint").textContent = started
+    ? `Session: ${sv.participant}, order ${sv.order}. Start session again to switch participant.`
+    : "Type the participant ID in the Study panel, pick the next order, then start.";
+  if (started && document.activeElement !== $("order")) $("order").value = String(sv.order);
+  $("study-k-row").hidden = s.k === surveyDefs.study_k;
+  $("study-k-text").textContent = `Cells are ${s.k} Spheros; the study uses ${surveyDefs.study_k}.`;
+
+  const done = new Set(sv.done);
+  document.querySelectorAll(".survey-btn").forEach((b) => b.classList.toggle("submitted", done.has(b.dataset.part)));
+  $("plan").tBodies[0].replaceChildren(...sv.plan.map((r) => {
+    const tr = document.createElement("tr");
+    tr.className = r.round === currentRound ? "current" : "";
+    const label = r.round === "practice" ? "Practice" : `${r.round}`;
+    const setUp = button("Set up", () => setUpRound(r));
+    setUp.title = "Pick this feedback in the Study panel, make a new maze, and show what to read aloud";
+    const buttons = [setUp];
+    if (r.round !== "practice") buttons.push(surveyButton("Part B", "B", r.round, done));
+    buttons.push(surveyButton("Log", "log", r.round, done));
+    tr.append(cell(label), cell(`${r.letter}: ${r.name}`), cell(...buttons));
+    return tr;
+  }));
+  const current = sv.plan.find((r) => r.round === currentRound);
+  $("read-aloud").hidden = !current;
+  if (current) $("read-aloud").textContent = `Read aloud: "${current.read_aloud}"`;
+}
+
+function cell(...children) {
+  const td = document.createElement("td");
+  td.append(...children);
+  return td;
+}
+
+function button(text, onclick) {
+  const b = document.createElement("button");
+  b.textContent = text;
+  b.onclick = onclick;
+  return b;
+}
+
+function surveyButton(text, part, round, done) {
+  const b = button(text, () => openSurvey(part, round));
+  b.classList.toggle("submitted", done.has(`${part}:${round}`));
+  return b;
+}
+
+function openSurvey(part, round) {
+  const query = new URLSearchParams({ part, ...(round ? { round } : {}) });
+  window.open(`/survey?${query}`, "_blank");
+}
+
+function setUpRound(r) {
+  currentRound = r.round;
+  $("condition").value = r.study;
+  command("new_maze");
+}
+
+$("session-start").onclick = () => command("session_start", { participant: $("participant").value, order: $("order").value });
+document.querySelectorAll(".survey-btn").forEach((b) => { b.onclick = () => openSurvey(b.dataset.part); });
 
 // ~15 times a second: where the camera sees the Sphero, and the trial clock.
 function onTrack(msg) {

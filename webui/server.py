@@ -5,11 +5,11 @@ from datetime import datetime
 from pathlib import Path
 
 import cv2
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config
+from . import config, survey
 
 STATIC = Path(__file__).parent / "static"
 
@@ -22,14 +22,18 @@ def draw_maze(frame, segments):
     return out
 
 
-def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.STREAM_FPS, study=None):
+def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.STREAM_FPS, study=None,
+               results=None):
+    """results: a results.ResultsStore for the questionnaires (None: no survey panel)."""
     app = FastAPI()
+    session = survey.Session()
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     pages = []  # (event loop, queue of outgoing messages) per open page
 
     def snapshot():
         return state.to_dict() | {"sphero": sphero.to_dict() if sphero else None,
-                                  "study": study.to_dict() if study else None}
+                                  "study": study.to_dict() if study else None,
+                                  "survey": session.to_dict() | {"results": results.to_dict()} if results else None}
 
     def send_all(msg):
         """Send a message to every page. Safe to call from any thread."""
@@ -75,12 +79,59 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
                 raise ValueError(f"unknown command {name!r}")
         elif study is not None and name in study.COMMANDS:
             return study.handle(name, msg)
+        elif name == "session_start":
+            try:
+                session.start(msg.get("participant"), msg.get("order"))
+            except ValueError as exc:
+                log.emit(str(exc), "warn")
+                return
+            log.emit(f"Session: {session.participant}, order {session.order} "
+                     f"({' → '.join(survey.ORDERS[session.order])})")
+            if state.k != survey.STUDY_K:
+                log.emit(f"The study uses cells of {survey.STUDY_K:g} Spheros (now {state.k:g}): "
+                         "click Use study cell size", "warn")
+        elif name == "study_k":
+            if state.k != survey.STUDY_K:
+                state.change_k(survey.STUDY_K - state.k)
         else:
             state.handle_command(name, msg)
 
     @app.get("/")
     def index():
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/survey")
+    def survey_page():
+        return FileResponse(STATIC / "survey.html")
+
+    @app.get("/api/survey")
+    def survey_info():
+        return survey.definitions() | {"session": session.to_dict(), "enabled": results is not None,
+                                       "last_trial": study.last_trial if study else None}
+
+    @app.post("/api/survey")
+    def survey_submit(payload: dict = Body(...)):
+        """{part: A|B|C|log, round: practice|1|2|3 (B and log), answers: {question id: value}}"""
+        if results is None:
+            return JSONResponse({"ok": False, "error": "Surveys are off"}, 400)
+        part = payload.get("part")
+        if part not in survey.SURVEYS:
+            return JSONResponse({"ok": False, "error": f"Unknown part {part!r}"}, 400)
+        extra = {"k": state.k}
+        if state.layout:
+            extra["maze"] = f"{state.layout.cols}x{state.layout.rows}"
+        last = study.last_trial if study else None
+        if part == "log" and last and last.get("participant") == session.participant:
+            extra |= {"trial": last["trial"], "trial_end": last["reason"]}
+        try:
+            row, errors = session.row(part, payload.get("answers") or {}, payload.get("round"), extra)
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, 400)
+        if errors:
+            return JSONResponse({"ok": False, "errors": errors}, 422)
+        results.save(part, row)
+        broadcast_state()
+        return {"ok": True}
 
     @app.get("/video.mjpg")
     def video(limit: int = 0):
