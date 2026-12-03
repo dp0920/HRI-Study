@@ -27,9 +27,6 @@ def main():
     p.add_argument("--camera", default="0", help="webcam index for --backend webcam")
     p.add_argument("--sphero", metavar="NAME", help="the BOLT's Bluetooth name, e.g. SB-69F1 "
                    "(can also be typed in the page)")
-    p.add_argument("--results-dir", default=str(PROJECT_ROOT / "results"), metavar="FOLDER",
-                   help="where survey answers are saved as CSV; use a Google Drive, OneDrive, iCloud or "
-                        "Dropbox folder to have them synced (default: results/ in the project)")
     p.add_argument("--port", type=int, default=config.DEFAULT_PORT)
     p.add_argument("--k", type=float, default=config.CELL_IN_SPHEROS,
                    help=f"cell size in sphero diameters (study: {config.STUDY_CELL_IN_SPHEROS})")
@@ -53,7 +50,7 @@ def main():
     state = AppState(frames.size(), head, log, backend=args.backend, pitch=args.pitch, k=args.k)
     sphero = SpheroService(log, name=args.sphero)
     study = Study(state, sphero, SpheroTracker(frames), head, log, out_dir=PROJECT_ROOT)
-    results = ResultsStore(args.results_dir, log)
+    results = ResultsStore(PROJECT_ROOT / "results", log)
     print(f"Survey answers are saved in {results.dir}")
     app = create_app(state, frames, log, sphero=sphero, out_dir=PROJECT_ROOT, study=study, results=results)
     print(f"Open http://localhost:{args.port}  (Ctrl+C to stop)")
