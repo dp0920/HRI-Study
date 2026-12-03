@@ -21,7 +21,6 @@ def setup(tmp_path):
     app = create_app(state, frames, log, sphero=sphero, out_dir=tmp_path, fps=200)
     client = TestClient(app)
     client.corners = frames.rect_corners()
-    client.sphero = frames.sphero_center()
     return client, state, tmp_path
 
 

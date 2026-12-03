@@ -189,7 +189,7 @@ class ReachyHeadDriver:
 
 def make_reachy_backends():
     from reachy_mini import ReachyMini
-    from camera import CameraExposure   # src/reachy/camera.py; the same setup `main.py --camera reachy` does
+    from camera import CameraExposure   # src/reachy/camera.py
     try:
         CameraExposure().enable()
     except Exception as exc:

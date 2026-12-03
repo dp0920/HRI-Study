@@ -1,6 +1,6 @@
 """Sphero BOLT diagnostic: report battery, then try rolling at increasing speeds.
 
-Run:  python src/sphero/main.py   (or `python main.py sphero` from the root)
+Run:  python src/sphero/main.py
       Add --name SB-XXXX for a BOLT other than the default (the code printed on the sphero).
 Put the sphero on a smooth, hard surface with a clear path. Each speed has its own color
 (magenta 60, blue 100, cyan 140, yellow 180, red 220); white means paused. Note the first

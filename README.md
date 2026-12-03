@@ -1,15 +1,15 @@
 # Maze Research: AR maze for a Sphero BOLT
 
-A camera looks down at the floor and the program overlays a randomly generated maze on the live
-video, lying on the floor in perspective. The camera is an iPhone (plugged in by USB cable) or a
-Reachy Mini's head camera. Each maze cell is a fixed multiple of a Sphero BOLT's width, and the
-sphero is controlled over Bluetooth LE.
+A camera looks down at the floor and the web UI overlays a fixed maze on the live video, lying on
+the floor in perspective. The camera is an iPhone (plugged in by USB cable) or a Reachy Mini's head
+camera. Each maze cell is a fixed multiple of a Sphero BOLT's width, and the sphero is controlled
+over Bluetooth LE.
 
 ## Hardware
 
 - A camera: an iPhone on a USB cable (Route A), or a Reachy Mini Lite connected over USB (Route B).
   Another phone or a webcam also works (see Route A).
-- A Sphero BOLT (this project's is `SB-C4A8`; pass `--name SB-XXXX` for another, e.g. `python main.py sphero --name SB-69F1`)
+- A Sphero BOLT (this project's is `SB-C4A8`; pass `--name SB-XXXX` for another, e.g. `python src/sphero/main.py --name SB-69F1`)
 - A computer with Bluetooth LE. Developed on macOS; the iPhone-by-cable camera and `uvc-util` are
   macOS-only (see "macOS notes and fixes").
 - A smooth, hard, light-colored floor or table. **Carpet does not work**: the BOLT will not roll on it
@@ -19,14 +19,10 @@ sphero is controlled over Bluetooth LE.
 
 | File | What it does |
 |---|---|
-| `main.py` | Starts a program: `python main.py iphone`, `reachy` or `sphero` |
-| `src/reachy/main.py` | The AR maze program (`--camera` chooses the camera) |
-| `src/reachy/maze_ar.py` | The AR maze app: floor calibration, overlay, keys, settings (`MazeARConfig`) |
-| `src/reachy/floor.py` | Floor geometry: calibration, horizon, fitting and drawing the maze in perspective |
-| `src/reachy/maze.py` | Random maze generation |
-| `src/reachy/camera.py` | The `Camera` base class (and `Head`, for a tiltable camera), the webcam and iPhone cameras, the Reachy exposure helper |
-| `src/reachy/robot.py` | The Reachy as a `Camera` and a `Head`. Run it directly to tilt the head and raise the antennas |
-| `src/reachy/test.py` | Unit tests that need no hardware (simulated camera, maze, camera classes): `python src/reachy/test.py` |
+| `webui/` | The web UI and the study. Run it with `python -m webui` (see "Web UI") |
+| `src/reachy/floor.py` | Floor geometry: calibration, horizon, placing the maze in perspective |
+| `src/reachy/camera.py` | The `Camera` base class, the webcam and iPhone cameras, the Reachy exposure helper |
+| `src/reachy/test.py` | Unit tests that need no hardware (simulated camera, camera classes): `python src/reachy/test.py` |
 | `src/sphero/` | Sphero BOLT connection and speed diagnostic |
 | `requirements.txt` | Packages for Route A and the Sphero |
 | `requirements-reachy.txt` | `requirements.txt` plus the Reachy software, for Route B |
@@ -55,7 +51,7 @@ py -m venv .venv
 
 Packages are installed in your camera route below. Run everything from the project folder with the
 environment activated (otherwise: `No module named 'cv2'`), or call its Python directly
-(`.venv/bin/python main.py iphone`; `.venv\Scripts\python main.py iphone` on Windows).
+(`.venv/bin/python -m webui`; `.venv\Scripts\python -m webui` on Windows).
 
 On macOS, if creating the environment or `pip install` fails with a `pyexpat` / `libexpat` error, or
 with `ValueError: invalid literal for int() with base 10: ''` from `truststore`, see "macOS notes and
@@ -65,8 +61,8 @@ fixes". Install with `python -m pip`, not the `pip` command, when that fix appli
 
 | Route | Camera | Install | Start with |
 |---|---|---|---|
-| **A. iPhone** | An iPhone on a USB cable, or another phone / webcam | `requirements.txt` | `python main.py iphone` |
-| **B. Reachy** | The Reachy Mini's head camera | `requirements-reachy.txt` | `python main.py reachy` (daemon running) |
+| **A. iPhone** | An iPhone on a USB cable, or another phone / webcam | `requirements.txt` | `python -m webui --backend iphone` |
+| **B. Reachy** | The Reachy Mini's head camera | `requirements-reachy.txt` | `python -m webui --backend reachy` (daemon running) |
 
 #### Route A: iPhone
 
@@ -85,30 +81,13 @@ python -c "import cv2, numpy, spherov2, bleak; print('ok', cv2.__version__)"
 through Continuity Camera, which needs iOS 16+ and macOS 13+ with the phone and Mac signed in to the
 same Apple ID. Unlock the phone, tap **Trust** if asked, and keep its rear camera uncovered.
 
-`--camera iphone` refuses to start unless the iPhone is connected by cable (a wireless-only phone or
-the laptop's webcam is rejected), and is macOS only. Without that check, use `--camera <index>` for
-any webcam.
+`--backend iphone` refuses to start unless the iPhone is connected by cable (a wireless-only phone or
+the laptop's webcam is rejected), and is macOS only. Without that check, use
+`--backend webcam --camera <index>` for any webcam.
 
 **A4. Mount the phone.** Landscape on a tripod or stand, looking down at the floor: lens about 60 cm
 above the floor, tilted down about 25-30°, with the whole play area in view. There is no head to tilt,
-so aim the camera by moving the phone. If you move it after calibrating, press `c` and calibrate again.
-
-**A5. Start it:**
-
-```bash
-python main.py iphone
-```
-
-It prints which camera it picked (`Using <name>'s iPhone Camera (camera index N)`). If the window
-shows the wrong view, run `python main.py iphone --list-cameras` and pass the right number with
-`--camera N`. To use any other webcam by index:
-
-```bash
-python main.py iphone --camera 1
-```
-
-If it will not start, the message says what to fix: no iPhone on USB, plugged in but not showing as a
-camera, or a camera that would not open (check the camera permission).
+so aim the camera by moving the phone. If you move it after calibrating, calibrate again.
 
 Next: "3. The play area".
 
@@ -154,20 +133,8 @@ On macOS, always start the daemon with this script, never by running `reachy-min
 The script works around a Homebrew Python / libexpat mismatch that otherwise crashes the daemon with
 a `pyexpat` error (see "macOS notes and fixes"). It does not need the environment activated.
 
-**B6. Start the program and angle the camera.** In another tab, with the environment activated:
-
-```bash
-python main.py reachy
-```
-
-1. The head tilts to its starting pitch (default 26°). Positive pitch tilts the camera down.
-2. Click the video window so it has keyboard focus. Keys do nothing in the terminal.
-3. Tilt with `w` (up) and `s` (down), 2° per press. The terminal prints `pitch = N`. Stop when the
-   whole play area and the sphero are in view, with the sphero near the middle of the frame.
-4. Stay within about ±35°. Keep `head_x_mm=-3`. If the head droops or presses into the front section,
-   lower `pitch` and restart.
-5. Write the final pitch into the `pitch` default in `ReachyRobot` (`src/reachy/robot.py`) so the next
-   run starts there.
+**B6. Start the web UI** (see "Web UI") and tilt the head from the page. The starting tilt is `PITCH`
+and the head offset `HEAD_X_MM` (keep `-3`), both in `webui/config.py`.
 
 Next: "3. The play area".
 
@@ -175,53 +142,8 @@ Next: "3. The play area".
 
 1. Put the play surface in front of the camera, evenly lit, with no glare.
 2. Put the Sphero BOLT on it, inside the camera's view, with a few sphero diameters of free space around it.
-3. Lay a rectangle of known size flat on the floor where the maze will go, about 600 x 400 mm (tape
-   it out or use poster board), roughly square to the camera's direction (a few degrees off is fine: the maze is
-   levelled to the camera's left-right, not to the sheet).
-   Set `ref_w_mm` (left-right) and `ref_d_mm` (away from the camera) in `MazeARConfig`
-   (`src/reachy/maze_ar.py`) to its size. See "Floor calibration".
-4. Do not move the camera, the surface or the rectangle after calibrating. If anything moves,
-   calibrate again (`c`).
-
-## Running
-
-Start the program for your route (`python main.py iphone`, or `python main.py reachy` with the
-daemon running), then:
-
-1. Click the video window to focus it. Keys only work in that window, not in the terminal.
-2. Calibrate the floor: click the four corners of the rectangle in the order the video prompts:
-   **near-left, near-right, far-right, far-left**. Optionally, click where the floor ends (the base of
-   the wall) to stop the maze there. See "Floor calibration".
-3. The maze appears on the floor, in perspective, as large as fits on the visible floor below the
-   horizon. The entrance is the far-left corner and the exit the near-right corner.
-
-| Key | Action |
-|---|---|
-| `w` / `s` | Reachy only: tilt head up / down (2° per press). Clears the calibration, because the floor moves in the image |
-| `=` / `-` | Larger / smaller cells (1.5-4x the sphero's diameter) |
-| `n` | New random maze, same size |
-| `c` | Throw away the calibration and click the rectangle again |
-| `h` | Show / hide the horizon (red) and the no-go band just below it (yellow) |
-| `p` | Save a screenshot with the maze to `screenshots/` |
-| `f` | Save the raw camera frame to `snapshot.png` |
-| `q` | Quit |
-
-Maze settings, in `MazeARConfig` (`src/reachy/maze_ar.py`):
-
-| Setting | Meaning |
-|---|---|
-| `cell_in_spheros` | Cell width as a multiple of the sphero's diameter (default 2.5) |
-| `sphero_mm` | BOLT diameter, 73 mm |
-| `ref_w_mm`, `ref_d_mm` | Size of the floor rectangle you click. Default 600 x 400 mm. Must match what is on the floor |
-| `anchor` | `False` = maze on the floor. `True` = flat maze attached to a printed ArUco marker 0 (`DICT_4X4_50`) |
-
-Head settings (Reachy only), in `ReachyRobot` (`src/reachy/robot.py`):
-
-| Setting | Meaning |
-|---|---|
-| `pitch` | Starting head tilt in degrees. Positive tilts the camera down |
-| `head_x_mm` | Head offset forward/back in mm. Keep `-3` |
-| `pitch_step`, `pitch_limit` | Degrees per `w` / `s` press (2) and the safe range (±35) |
+3. Lay the ArUco marker flat on the floor (see "Web UI").
+4. Do not move the camera, the surface or the marker after calibrating.
 
 ### Sphero BOLT
 
@@ -229,7 +151,7 @@ Wake the sphero (tap it or take it off the charger), close the Sphero Edu / Play
 put it on a smooth hard surface with clear space, make sure Bluetooth is on, then:
 
 ```bash
-python main.py sphero
+python src/sphero/main.py
 ```
 
 It connects (retrying up to 4 times), prints the battery if readable, then rolls for 1 second at
@@ -247,34 +169,10 @@ White means paused. The first color at which it moves is the minimum usable spee
 
 ## Floor calibration
 
-The program needs to know how the floor maps into the image so the maze lies on it and stays below the
-horizon. You give it that with the four clicks on the rectangle (near-left, near-right, far-right,
-far-left); a wrong order is rejected with a message in the terminal.
-
-In the web UI the floor is fitted as a camera with no roll (focal length, tilt, height and where the
-reference lies), so lines across the view come out exactly level however the reference sits or the clicks
-scatter. If the corners do not fit such a camera (a phone held rolled by more than about 5 degrees), it falls
-back to the plain homography through the four points.
-
-**Use a big rectangle**, about 600 x 400 mm or more. A small one (such as a sheet of paper) makes the
-horizon estimate unreliable, so the maze may be tiny or not appear. If that happens, press `c` and
-click the corners again, more carefully.
-
-**The wall.** If the camera sees a wall, the maze could still reach it, because the horizon is above
-the point where the floor meets the wall. After calibrating, click where the floor ends (the base of
-the wall) and the maze will stay in front of that point. This is optional. A click above the horizon
-is rejected with a message in the terminal.
-
-## Maze size and placement
-
-The cell is `cell_in_spheros x 73` mm. The maze is the largest grid (3-30 cells each way) whose four
-corners are in front of the camera, inside the frame, below the horizon by at least 5% of the frame
-height, and whose far row of cells is still at least 16 px tall. The near edge sits near the bottom of
-the frame and the maze is centered left-right. These limits are constants at the top of `FloorPlane`
-in `src/reachy/floor.py`.
-
-If not even a 3 x 3 maze fits, the window says so: press `-` for smaller cells, aim the camera lower
-or farther from the wall, and calibrate again. Press `h` to see the horizon the program is using.
+The floor is fitted as a camera with no roll (focal length, tilt, height and where the reference
+lies), so lines across the view come out exactly level however the reference sits. If the corners do
+not fit such a camera (a phone held rolled by more than about 5 degrees), it falls back to the plain
+homography through the four points.
 
 ## Troubleshooting
 
@@ -283,9 +181,7 @@ packages went into a different one. Activate `.venv` in the project folder and r
 for your route again. For Route B, `No module named 'reachy_mini'` means you installed
 `requirements.txt` instead of `requirements-reachy.txt`.
 
-**Keys do nothing.** Click the video window first. Keys typed in the terminal are ignored.
-
-**Head droops or sags when tilting (Reachy).** Keep `head_x_mm=-3`, lower `pitch` (try 22-24) and
+**Head droops or sags when tilting (Reachy).** Keep `HEAD_X_MM = -3`, lower `PITCH` (try 22-24) and
 restart the daemon. `/api/daemon/status` shows whether motors are still enabled and any control-loop
 errors.
 
@@ -327,7 +223,7 @@ DYLD_LIBRARY_PATH="$EXPAT_LIB" .venv/bin/python -m pip install -r requirements.t
 ./start_daemon.sh
 ```
 
-Once the environment exists, the variable is not needed to run the maze, sphero or web UI programs.
+Once the environment exists, the variable is not needed to run the sphero or web UI programs.
 It is needed for `pip install` and for the daemon.
 
 Always call Python directly (`.venv/bin/python -m pip ...`, as above) rather than the `pip` or
@@ -347,13 +243,13 @@ phone app is connected.
 Reachy plugged in.
 
 **iPhone not found, or the wrong camera opens.** Continuity Camera needs iOS 16+, macOS 13+ and the
-same Apple ID on both devices, and `--camera iphone` needs the USB cable. See Route A.
+same Apple ID on both devices, and `--backend iphone` needs the USB cable. See Route A.
 
-## Web UI (replaces the OpenCV window)
+## Web UI
 
 A browser page that walks you through setup, step by step, then shows the live video with the maze
 drawn on the floor in perspective. It also has a Sphero panel (connect, battery, test roll), a log
-that mirrors the terminal, a maze mini-map, and buttons plus the same keys as the OpenCV program.
+that mirrors the terminal, a maze mini-map, and buttons plus keyboard shortcuts.
 Code in `webui/`.
 
 ```bash

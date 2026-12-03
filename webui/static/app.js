@@ -308,7 +308,7 @@ function flashArrow(up) {
   arrowTimer = setTimeout(() => { $("arrow").textContent = ""; }, 500);
 }
 
-// Clicks on the video: corners, then the Sphero while calibrating, the floor's end afterwards.
+// Clicks on the video: the marker's corners while calibrating, the floor's end afterwards.
 $("video-box").onclick = (event) => {
   if (!state) return;
   const r = $("video").getBoundingClientRect();

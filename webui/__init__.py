@@ -1,7 +1,7 @@
 """Browser UI for the AR maze: live video, guided floor calibration, maze overlay, Sphero panel.
 
 The floor geometry (src/reachy/floor.py), the cameras (src/reachy/camera.py) and the Sphero
-(src/sphero/bolt.py) are shared with the OpenCV programs, so their folders go on the import path.
+(src/sphero/bolt.py) live under src/, so their folders go on the import path.
 """
 import sys
 from pathlib import Path

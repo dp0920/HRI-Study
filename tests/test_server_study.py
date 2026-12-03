@@ -25,7 +25,6 @@ def rig(tmp_path):
     study = Study(state, sphero, FakeTracker(), head, log, out_dir=tmp_path)
     client = TestClient(create_app(state, frames, log, sphero=sphero, out_dir=tmp_path, fps=200, study=study))
     client.corners = frames.rect_corners()
-    client.sphero = frames.sphero_center()
     return client, state, study, sphero, made, tmp_path
 
 

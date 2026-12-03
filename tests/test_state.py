@@ -7,7 +7,6 @@ from webui.state import AppState
 
 FRAME = (1920, 1080)
 CORNERS = FakeFrameSource(*FRAME).rect_corners()   # the fake floor rectangle, in click order
-SPHERO = FakeFrameSource(*FRAME).sphero_center()   # the fake sphero's centre
 
 
 def make(head=True, **kw):

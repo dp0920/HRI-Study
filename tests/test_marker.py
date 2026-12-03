@@ -73,11 +73,9 @@ def test_floor_from_the_marker_matches_the_true_floor(turn_deg):
     # distances on the floor are right: the marker's side comes out as 250 mm
     a, b = (floor.to_ground(p) for p in marker.detect(frame)[:2])
     assert math.dist(a, b) == pytest.approx(250, rel=0.01)
-    # and the maze lines come out level however the marker was turned
-    layout = floor.layout_maze(FW, FH, 2.5 * config.SPHERO_MM)
-    assert layout is not None
-    x0, y0 = layout.origin
-    w, d = layout.cols * layout.cell_mm, layout.rows * layout.cell_mm
+    # and lines across the view come out level however the marker was turned
+    cx, cy = floor.ref_center_mm
+    x0, y0, w, d = cx - 300, cy + 200, 600, 600
     (nl, nr, fr, fl), _ = floor.project([(x0, y0), (x0 + w, y0), (x0 + w, y0 + d), (x0, y0 + d)])
     assert abs(nl[1] - nr[1]) < 0.01 and abs(fl[1] - fr[1]) < 0.01   # the camera fit levels it exactly
     assert nr[0] > nl[0] and fl[1] < nl[1]
