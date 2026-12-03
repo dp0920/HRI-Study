@@ -360,9 +360,9 @@ participant when a wall hit is predicted, and logs every trial. Code: `webui/dri
   cover the Sphero, and keep other magenta things out of the picture. If the ring is missing, check
   that the Sphero is connected (its light is magenta), and change `TRACK_LED_RGB` to a colour nothing
   else in the room has.
-- **Wall prediction (CBF).** For each wall, h = distance - (Sphero radius + half the drawn wall + 5 mm).
-  A stick command that breaks dh/dt >= -alpha * h for some wall (alpha = 2/s) is a predicted wall
-  hit: roughly, the Sphero would reach that wall within half a second. Once it is already inside a wall's margin (nudged in, or tracked there), the only
+- **Wall prediction (CBF).** For each wall, h = distance - (Sphero radius + half the drawn wall + 15 mm).
+  A stick command that breaks dh/dt >= -alpha * h for some wall (alpha = 1.5/s) is a predicted wall
+  hit: roughly, the Sphero would reach that wall within two thirds of a second. Once it is already inside a wall's margin (nudged in, or tracked there), the only
   rule is that it must not go further in, so it can always back out or slide along the wall.
 - **Backing out of a wall**, in every condition: while the tracked Sphero overlaps a drawn wall it only
   moves for a stick pointing away from that wall (within `ESCAPE_CONE_DEG`, 60 degrees, of straight

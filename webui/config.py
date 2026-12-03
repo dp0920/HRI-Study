@@ -48,13 +48,13 @@ TRACK_LOST_S = 0.5             # forget the Sphero's position if it isn't seen f
 TRACK_SMOOTHING = 0.5          # 0-1: weight of the newest detection in the smoothed position
 
 # warning-only control barrier function on the maze walls; see webui/cbf.py
-CBF_ALPHA = 2.0                # 1/s: warn when the Sphero would reach a wall in less than about 1/alpha s
+CBF_ALPHA = 1.5                # 1/s: warn when the Sphero would reach a wall in less than about 1/alpha s
 HIT_SPEED_FACTOR = 0.3         # while the stick would run the Sphero into a wall, send this share of its speed:
                                # 1 = never reduce, 0 = stop. Every condition, baseline included. The Sphero barely moves
                                # below speed ~40, so with the speeds below, 0.3 is close to stopping
 ESCAPE_CONE_DEG = 60           # while the Sphero overlaps a wall, only stick directions within this many degrees
                                # of straight away from it move it; any other stick position stops it
-CBF_MARGIN_MM = 5              # clearance kept beyond the Sphero's radius and half the drawn wall
+CBF_MARGIN_MM = 15             # clearance kept beyond the Sphero's radius and half the drawn wall
 WARN_REFRACTORY_S = 0.75       # at most one warning per this many seconds
 BUMP_RELEASE_MM = 5            # a bump ends once the Sphero is this far clear of the wall (no double counts)
 
