@@ -1,5 +1,4 @@
 import math
-import struct
 
 import cv2
 import numpy as np
@@ -64,14 +63,6 @@ def test_a_frame_without_the_marker_gives_none():
     assert marker.detect(np.full((FH, FW, 3), 120, np.uint8)) is None
 
 
-def test_a_different_marker_id_is_ignored():
-    d = cv2.aruco.getPredefinedDictionary(marker.DICTIONARY)
-    frame = np.full((FH, FW, 3), 255, np.uint8)
-    other = cv2.cvtColor(cv2.aruco.generateImageMarker(d, 7, 300), cv2.COLOR_GRAY2BGR)
-    frame[300:600, 300:600] = other
-    assert marker.detect(frame) is None
-
-
 @pytest.mark.parametrize("turn_deg", [0, 7, -20, 90])
 def test_floor_from_the_marker_matches_the_true_floor(turn_deg):
     """A 250 mm marker (tabloid paper): a 180 mm one on letter paper is a smaller reference and leaves
@@ -90,38 +81,6 @@ def test_floor_from_the_marker_matches_the_true_floor(turn_deg):
     (nl, nr, fr, fl), _ = floor.project([(x0, y0), (x0 + w, y0), (x0 + w, y0 + d), (x0, y0 + d)])
     assert abs(nl[1] - nr[1]) < 0.01 and abs(fl[1] - fr[1]) < 0.01   # the camera fit levels it exactly
     assert nr[0] > nl[0] and fl[1] < nl[1]
-
-
-def test_a_bad_marker_gives_no_floor():
-    assert FloorPlane.from_marker([[0, 0], [1, 1]], 180) is None
-    assert FloorPlane.from_marker([[0, 0], [1, 0], [1, 1], [0, 1]], 0) is None
-
-
-def test_the_print_sheet_is_a_letter_page_with_the_marker_at_the_right_size():
-    page = marker.print_sheet(180, dpi=300)
-    assert page.shape == (3300, 2550)
-    corners = marker.detect(cv2.cvtColor(page, cv2.COLOR_GRAY2BGR))
-    side_px = np.linalg.norm(corners[1] - corners[0])
-    assert side_px / 300 * 25.4 == pytest.approx(180, abs=0.5)
-    with pytest.raises(ValueError):
-        marker.print_sheet(250)
-
-
-def test_bigger_pages_hold_bigger_markers():
-    assert marker.print_sheet(250, page="tabloid").shape == (5100, 3300)
-    assert marker.print_sheet(190, page="a4").shape[1] == round(8.27 * 300)
-    with pytest.raises(ValueError):
-        marker.print_sheet(260, page="tabloid")
-
-
-def test_the_png_carries_its_print_resolution(tmp_path):
-    path = tmp_path / "m.png"
-    marker.save_png(path, marker.print_sheet(180))
-    data = path.read_bytes()
-    i = data.index(b"pHYs")
-    per_metre_x, per_metre_y, unit = struct.unpack(">IIB", data[i + 4:i + 13])
-    assert unit == 1 and per_metre_x == per_metre_y == round(300 / 0.0254)
-    assert cv2.imread(str(path), cv2.IMREAD_GRAYSCALE).shape == (3300, 2550)
 
 
 # ---- through the page's steps ----

@@ -10,7 +10,7 @@ STUDY_CELL_IN_SPHEROS = 2.5     # cell width of the study's mazes, in Sphero dia
 WALL_FRAC = 0.06               # wall thickness as a fraction of the cell width
 MAZE_GAP_MM = 80                # the study's maze lies this far beyond the marker's far edge
 
-# the reference on the floor: the black square of a printed or displayed ArUco marker (python -m webui.marker)
+# the reference on the floor: the black square of a printed or displayed ArUco marker (4x4, id 0)
 MARKER_MM = 123                # its side, measured; the maze's scale in mm comes from this
 
 # Sphero test roll
@@ -19,6 +19,7 @@ SPHERO_TEST_SECONDS = 1.0
 
 # I/O
 DEFAULT_PORT = 8765
+DAEMON_STATUS_URL = "http://localhost:8000/api/daemon/status"
 SCREENSHOT_DIR = "screenshots"
 SNAPSHOT_PATH = "snapshot.png"
 STREAM_FPS = 20

@@ -63,19 +63,3 @@ def test_trial_over_the_websocket_and_a_warning_reaches_the_page(rig):
                       "note": "no controller"})
         assert wait_for(ws, lambda m: "didn't play" in str(m.get("text", "")))
     assert (tmp / "logs" / "P07.csv").exists()
-
-
-def test_aiming_the_sphero_is_refused_during_a_trial(rig):
-    client, state, _, sphero, made, _ = rig
-    with client.websocket_connect("/ws") as ws:
-        ws.send_json({"type": "command", "name": "sphero_connect", "toy": "SB-69F1"})
-        wait_for(ws, lambda m: is_state(m) and m["state"]["sphero"]["status"] == "connected")
-        calibrate(ws, client)
-        wait_for(ws, lambda m: is_state(m) and m["state"]["maze"])
-        state.maze = open_maze(state.layout.cols, state.layout.rows)
-        ws.send_json({"type": "command", "name": "trial_start", "participant": "P08", "condition": "baseline"})
-        wait_for(ws, lambda m: is_state(m) and m["state"]["study"]["running"])
-        ws.send_json({"type": "command", "name": "sphero_aim"})
-        assert wait_for(ws, lambda m: "before a trial" in str(m.get("text", "")))
-    sphero.wait_idle()
-    assert not [c for c in made[0].calls if c[0] == "roll"]

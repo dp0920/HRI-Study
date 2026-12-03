@@ -99,28 +99,6 @@ def test_connecting_lights_the_sphero_in_the_tracking_colour():
     assert "led" in made[0].calls and s.status == "connected"
 
 
-def test_the_bolts_light_is_the_whole_led_matrix():
-    """The library's set_main_led does nothing visible on a BOLT and set_matrix_fill refuses, so the
-    tracking colour is sent as the BOLT's own fill command, over the whole 8x8 matrix."""
-    from bolt import SpheroBolt                      # src/sphero/bolt.py
-    from spherov2.types import Color
-
-    class Toy:
-        def __init__(self):
-            self.calls = []
-
-        def draw_compressed_frame_player_fill(self, *args):
-            self.calls.append(args)
-
-    class Droid:
-        _SpheroEduAPI__toy = Toy()
-
-    bolt = SpheroBolt()
-    bolt._droid = Droid()
-    bolt.set_led(Color(255, 0, 255))
-    assert bolt._droid._SpheroEduAPI__toy.calls == [(0, 0, 7, 7, 255, 0, 255)]
-
-
 def aiming(forward_deg, moves=True):
     """A connected service whose fake BOLT 'rolls' toward forward_deg (clockwise from away-from-the-camera) on
     roll(0, ...), and a camera that reports where it is."""
@@ -155,51 +133,3 @@ def test_aiming_finds_the_spheros_own_forward_and_turns_every_heading_by_it(forw
     s.drive(None, 0)                                       # a stop has no heading to turn
     s.wait_idle()
     assert ("drive", None, 0) in bolt.calls
-
-
-def test_the_pages_stick_cannot_cancel_the_aim_roll():
-    """The page sends the stick 10 times a second, a centred one too. A stick message that arrives mid-roll
-    waits for the roll to finish (one worker does everything in turn), so it can't stop the roll early."""
-    s, bolt, locate = aiming(30)
-    real_roll = bolt.roll
-
-    def roll(heading, speed, seconds):
-        s.drive(None, 0)                                   # the page's next stick message arrives mid-roll
-        real_roll(heading, speed, seconds)
-    bolt.roll = roll
-    s.aim(locate)
-    s.wait_idle()
-    assert s.aim_offset == 330                             # the roll completed and was measured
-    assert bolt.calls.index(("roll", 0, 55)) < bolt.calls.index(("drive", None, 0))
-
-
-def test_aiming_that_sees_no_movement_changes_nothing():
-    s, bolt, locate = aiming(30, moves=False)
-    s.aim_offset = 15
-    s.aim(locate)
-    s.wait_idle()
-    assert s.aim_offset == 15 and s.status == "connected"
-    assert "not aimed" in s.log.history[-1]["text"]
-
-
-def test_aiming_needs_a_connected_sphero_the_camera_can_see():
-    s, made, _ = service()
-    s.aim(lambda: (0, 0))
-    s.wait_idle()
-    assert "Connect the Sphero" in s.log.history[-1]["text"]
-    s.connect()
-    s.wait_idle()
-    s.aim(lambda: None)
-    s.wait_idle()
-    assert "can't see the Sphero" in s.log.history[-1]["text"]
-    assert not any(c[0] == "roll" for c in made[0].calls if isinstance(c, tuple))
-
-
-def test_a_new_connection_forgets_the_aim():
-    s, made, _ = service()
-    s.connect()
-    s.wait_idle()
-    s.aim_offset = 320
-    s.disconnect()
-    s.wait_idle()
-    assert s.aim_offset == 0

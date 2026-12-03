@@ -26,7 +26,6 @@ sphero is controlled over Bluetooth LE.
 | `src/reachy/maze.py` | Random maze generation |
 | `src/reachy/camera.py` | The `Camera` base class (and `Head`, for a tiltable camera), the webcam and iPhone cameras, the Reachy exposure helper |
 | `src/reachy/robot.py` | The Reachy as a `Camera` and a `Head`. Run it directly to tilt the head and raise the antennas |
-| `src/reachy/daemon.py` | `ReachyDaemon`: starts and stops the Reachy daemon, wakes and parks the robot, keeps the time-stamped daemon log |
 | `src/reachy/test.py` | Unit tests that need no hardware (simulated camera, maze, camera classes): `python src/reachy/test.py` |
 | `src/sphero/` | Sphero BOLT connection and speed diagnostic |
 | `requirements.txt` | Packages for Route A and the Sphero |
@@ -363,24 +362,10 @@ pip install -r requirements.txt -r webui/requirements.txt   # once (macOS pyexpa
 
 python -m webui --backend iphone --sphero SB-69F1   # iPhone on a USB cable
 python -m webui --backend webcam --camera 0         # any webcam by index
-python -m webui --backend reachy                    # Reachy Mini (starts the daemon for you)
+python -m webui --backend reachy                    # Reachy Mini (./start_daemon.sh must be running)
 python -m webui                                     # simulated camera, no hardware
 # open http://localhost:8765   (options: --port, --maze N for the first maze)
 ```
-
-With `--backend reachy` the program starts the daemon itself (`ReachyDaemon` in `src/reachy/daemon.py`, which
-runs `./start_daemon.sh`) and wakes the robot. If a daemon is already running (for example one you started in
-another tab) it is used instead. When you quit with Ctrl+C the Reachy is put to sleep (head down, motors
-off), and then the daemon is stopped, whoever started it.
-
-The daemon's output goes to `logs/<date>_<time>-daemon.log`, one file per run. Every line starts with the local
-time, in the same format as the `wall_time` column of `logs/<participant>.csv`, so a Reachy problem can be
-matched to the trial rows around it: search the daemon log for `ERROR` or `WARNING` and compare the times with
-the trial's `trial_start` and `trial_end` rows. (A daemon that was already running writes wherever it was
-started, so its output is not captured.) While the program runs it also watches the daemon: if the daemon stops
-answering, which it does when the robot's motors stop responding (a USB or power problem), the page shows a red
-bar saying so instead of the head just not moving. The log then has `Motor communication error! Check
-connections and power supply`.
 
 The page prompts you through three steps. The reference is always an ArUco marker whose black square is
 123 mm (`MARKER_MM` in `webui/config.py`); there is nothing to enter.
@@ -417,15 +402,20 @@ gets the same plan. **Start trial** runs the participant's next unfinished trial
 floor to its own, and refuses once all three are done. The count comes from the participant's CSV, so a
 restart carries on. A trial that is ended early still counts. Picking a warning by hand skips the plan (for
 practice), using whichever maze the Maze box or `n` shows. The maze number is a column of the trial CSV
-(`maze`). Do not regenerate the bank once trials have started: `python -m webui.maze_bank --show` prints it,
-and `python -m webui.maze_bank` (asks you to type `replace` first) makes a new one from a seed.
+(`maze`). Do not change the bank once trials have started.
 If the maze does not fit in view beyond the marker, the page says so: move the marker nearer the camera
 or aim the camera so more floor is in view.
 
 **ArUco marker as the reference.** A printed or displayed ArUco marker (4x4 dictionary, id 0) is found to a
 fraction of a pixel. Its black square must really be 123 mm: **measure it with a ruler**, and if it differs
-change `MARKER_MM`. To print one: `python -m webui.marker --size-mm 123`, at 100% ("actual size", not "fit
-to page"). The marker can lie at any angle to the camera, because the maze is levelled to the picture. Keep
+change `MARKER_MM`. To make one:
+
+```bash
+python -c "import cv2; a = cv2.aruco; "\
+"cv2.imwrite('marker.png', a.generateImageMarker(a.getPredefinedDictionary(a.DICT_4X4_50), 0, 800))"
+```
+
+Print it with white paper around it, scaled so the black square is 123 mm. The marker can lie at any angle to the camera, because the maze is levelled to the picture. Keep
 glare off it. A bigger marker is more accurate: with a small one, a fraction of a pixel of error in the
 corners moves the far end of the maze by a few centimetres, because the maze is measured from the marker.
 
@@ -446,7 +436,7 @@ participant when a wall hit is predicted, and logs every trial. Code: `webui/dri
 
 **Running a trial**
 
-1. Finish the four setup steps so the maze lies on the floor.
+1. Finish the three setup steps so the maze lies on the floor.
 2. Aim the Sphero: put it on the entrance and click **Connect**. Then, once the page shows the ring on it
    (the camera sees its light), click **Aim Sphero**. It rolls forward for about 0.7 s, the camera sees
    which way it really went, and from then on every heading is turned by the difference. Pushing the

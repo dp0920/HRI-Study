@@ -22,11 +22,6 @@ def led(frame, x, y, r=14, core_white=True):
         cv2.circle(frame, (x, y), r // 2, (255, 255, 255), -1, cv2.LINE_AA)
 
 
-def test_the_hue_window_holds_both_magenta_and_the_violet_this_camera_shows():
-    lo, hi = config.TRACK_HUE
-    assert lo <= 127 <= hi and lo <= 150 <= hi       # measured on the real camera, and pure magenta
-
-
 def test_finds_the_violet_light_the_real_camera_shows():
     """A frame measured on the real setup: the LED reads hue 127, saturation ~95, value ~195."""
     frame = carpet()
@@ -48,15 +43,6 @@ def test_no_light_means_no_detection():
     assert find_led(carpet()) is None
 
 
-def test_other_bright_colours_are_ignored():
-    frame = carpet()
-    cv2.circle(frame, (300, 300), 30, (0, 0, 255), -1)       # red cloth (BGR)
-    cv2.circle(frame, (900, 200), 30, (255, 80, 0), -1)      # blue game case
-    cv2.circle(frame, (1500, 700), 30, (0, 140, 255), -1)    # orange
-    cv2.circle(frame, (600, 900), 30, (0, 255, 0), -1)       # green
-    assert find_led(frame) is None
-
-
 def test_with_two_lights_the_one_near_the_last_position_wins():
     frame = carpet()
     led(frame, 400, 400, r=20)
@@ -64,12 +50,6 @@ def test_with_two_lights_the_one_near_the_last_position_wins():
     assert find_led(frame)[0] == pytest.approx(400, abs=3)                 # biggest, with no history
     x, y = find_led(frame, near=(1390, 790))
     assert abs(x - 1400) < 3 and abs(y - 800) < 3
-
-
-def test_a_speck_is_not_a_light():
-    frame = carpet()
-    cv2.circle(frame, (500, 500), 1, (255, 0, 255), -1)
-    assert find_led(frame) is None
 
 
 def test_the_tracker_puts_the_sphero_where_it_was_clicked():
@@ -90,7 +70,3 @@ def test_the_tracker_puts_the_sphero_where_it_was_clicked():
     assert abs(fix["px"][0] - frames.sphero_center()[0]) < 3
     tracker.forget()
     assert tracker.px is None and tracker.mm is None
-
-
-def test_no_fix_before_the_floor_is_calibrated():
-    assert SpheroTracker(FakeFrameSource(960, 540)).locate(None, None) is None

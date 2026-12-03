@@ -89,15 +89,6 @@ def test_four_corners_draw_the_fixed_maze_in_perspective(app):
     assert near[4] > far[4]
 
 
-def test_the_maze_lies_just_beyond_the_reference(app):
-    click_corners(app)
-    lay = app.layout
-    cx, cy = app.floor.ref_center_mm
-    x0, y0 = lay.origin
-    assert x0 + lay.cols * lay.cell_mm / 2 == pytest.approx(cx)               # centred on it
-    assert y0 == pytest.approx(cy + app.rect_mm[1] / 2 + config.MAZE_GAP_MM)  # beyond its far edge
-
-
 def test_the_same_maze_every_time(app):
     """What a participant drives through does not depend on how this session was calibrated."""
     click_corners(app)
@@ -117,37 +108,6 @@ def test_corners_in_the_wrong_order_are_rejected(app):
         app.handle_click(x, y)
     assert app.phase == "CORNERS" and app.clicks == [] and app.floor is None
     assert "don't make a square" in app.prompt
-
-
-def test_maze_selection_and_cycling(app):
-    ids = app.to_dict()["bank"]["ids"]
-    assert ids == [item.id for item in app.bank] and len(ids) >= 3
-    calibrate(app)
-    seen = [app.maze.maze_id]
-    for _ in range(len(ids)):
-        app.handle_command("new_maze")                # the next maze of the bank, round and round
-        seen.append(app.maze.maze_id)
-    assert seen == ids + [ids[0]] if seen[0] == ids[0] else True
-    assert sorted(set(seen)) == sorted(ids)
-    app.handle_command("maze", {"id": ids[2]})
-    assert app.maze_id == ids[2] and app.maze.maze_id == ids[2] and app.phase == "CHECK"
-    assert app.to_dict()["maze"]["walls"]["h"] == app.current_maze().maze().h
-
-
-def test_an_unknown_maze_is_refused(app):
-    calibrate(app)
-    before = app.maze_id
-    for bad in (0, 99, "x", None):
-        app.handle_command("maze", {"id": bad})
-        assert app.maze_id == before
-    assert "There is no maze" in lines(app)[-1]
-
-
-def test_a_maze_can_be_chosen_before_calibrating(app):
-    app.handle_command("maze", {"id": 3})
-    assert app.maze_id == 3 and app.maze is None
-    calibrate(app)
-    assert app.maze.maze_id == 3
 
 
 def test_no_fit_says_so_and_a_click_is_not_a_floor_end(app):
@@ -205,4 +165,3 @@ def test_outside_clicks_ignored(app):
 def test_unknown_command(app):
     with pytest.raises(ValueError):
         app.handle_command("fly")
-

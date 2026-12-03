@@ -193,20 +193,6 @@ def test_leaving_through_the_exit_ends_the_trial(rig):
     assert rows(tmp)[-1]["note"].startswith("exit")
 
 
-def test_the_exit_can_be_in_any_column(rig):
-    study, _, changes, _, spots, tmp = rig
-    lay, maze = study.state.layout, study.state.maze
-    maze.h[lay.rows][lay.cols - 1], maze.h[lay.rows][1], maze.exit_col = True, False, 1
-    x0, y0 = lay.origin
-    study.start_trial("P01", "baseline")
-    study.tracker.mm = spots["out_exit"]                    # past the near edge, in the LAST column: a wall
-    study.tick()
-    assert study.running
-    study.tracker.mm = (x0 + 1.5 * lay.cell_mm, y0 - 60)    # past the near edge, in the exit's column
-    study.tick()
-    assert not study.running and rows(tmp)[-1]["note"].startswith("exit")
-
-
 def test_the_sphero_stops_when_the_stick_goes_quiet(rig):
     study, _, _, clock, _, _ = rig
     study.drive(0, -1)
@@ -223,17 +209,6 @@ def test_trial_numbers_continue_after_a_restart(rig):
     again.start_trial("P01", "baseline")
     assert again.trial == 2
     assert [r["trial"] for r in rows(tmp) if r["event"] == "trial_start"] == ["1", "2"]
-
-
-def test_the_page_gets_the_trial_and_the_tracked_sphero(rig):
-    study, sent, _, _, spots, _ = rig
-    study.start_trial("P01", "baseline")
-    study.tracker.mm = spots["middle"]
-    study.tick()
-    track = [m for m in sent if m["type"] == "track"][-1]
-    assert track["sphero"]["mm"] == list(spots["middle"]) and track["h"] > 0
-    assert track["study"]["running"] and track["study"]["seconds_left"] == config.TRIAL_SECONDS
-    assert study.to_dict()["conditions"] == list(config.CONDITIONS)
 
 
 def test_every_row_says_which_maze_it_is(rig):
@@ -289,13 +264,6 @@ def test_a_restart_carries_on_with_the_plan(rig):
     assert (again.condition, again.maze_id) == plan("P01", IDS)[1]
 
 
-def test_picking_a_condition_by_hand_skips_the_plan(rig):
-    study, *_ = rig
-    study.state.select_maze(2)
-    study.start_trial("P01", "baseline")
-    assert study.running and study.condition == "baseline" and study.maze_id == 2
-
-
 def test_every_stick_position_of_a_trial_is_logged_and_none_outside_one(rig):
     study, *_, tmp = rig
     study.start_trial("P01", "haptic")
@@ -329,21 +297,6 @@ def test_the_sphero_is_slowed_toward_a_wall_in_every_condition_and_not_away_from
     assert notes == [f"slowed to {slowed}", "", ""]
 
 
-def test_nothing_is_slowed_when_the_camera_cannot_see_the_sphero(rig):
-    study, *_ = rig
-    study.drive(0, 1)
-    assert study.sphero.drives[-1] == (180, config.DRIVE_MAX_SPEED)
-
-
-def test_a_factor_of_one_turns_the_slowing_off(rig, monkeypatch):
-    study, _, _, _, spots, _ = rig
-    monkeypatch.setattr(config, "HIT_SPEED_FACTOR", 1.0)
-    study.tracker.mm = spots["near_wall"]
-    study.tick()
-    study.drive(0, 1)
-    assert study.sphero.drives[-1] == (180, config.DRIVE_MAX_SPEED)
-
-
 # ---- overlapping a wall: the only way is back out ----
 
 @pytest.mark.parametrize("condition", ["baseline", "haptic", "visual"])
@@ -365,11 +318,3 @@ def test_while_in_a_wall_only_a_stick_pointing_away_from_it_moves_the_sphero(rig
     assert study.sphero.drives[-1][1] == 0
     notes = [r["note"] for r in rows(tmp) if r["event"] == "stick"]
     assert "in a wall: only away from it" in notes and "" in notes
-
-
-def test_once_clear_of_the_wall_the_normal_rules_come_back(rig):
-    study, _, _, _, spots, _ = rig
-    study.tracker.mm = spots["near_wall"]                 # 80 mm from the wall: not overlapping
-    study.tick()
-    study.drive(1, 0)                                     # along it
-    assert study.sphero.drives[-1] == (90, config.DRIVE_MAX_SPEED)

@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 # One daemon at a time: a second one fails with "address already in use" and "Device or resource busy".
 pid=$(lsof -nP -iTCP:8000 -sTCP:LISTEN -t 2>/dev/null | head -1)
 if [[ -n $pid ]]; then
-  echo "A Reachy daemon is already running (process $pid), so there is nothing to start (python -m webui stops it when you quit)."
+  echo "A Reachy daemon is already running (process $pid), so there is nothing to start."
   echo "Use it as it is (python -m webui --backend reachy), or stop it first with:  kill -INT $pid"
   exit 0
 fi

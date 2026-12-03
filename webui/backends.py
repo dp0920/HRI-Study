@@ -1,5 +1,6 @@
 import threading
 import time
+import urllib.request
 from typing import Protocol
 
 import cv2
@@ -136,6 +137,12 @@ def make_camera_backends(name):
 
 # real Reachy Mini
 
+def daemon_running():
+    try:
+        return b"running" in urllib.request.urlopen(config.DAEMON_STATUS_URL, timeout=2).read()
+    except Exception:
+        return False
+
 
 class ReachyFrameSource:
     def __init__(self, mini):
@@ -159,51 +166,15 @@ class ReachyFrameSource:
 
 
 class ReachyHeadDriver:
-    """Tilts the Reachy's head. Moves run one at a time on a worker thread, and only the latest request
-    counts, so ten quick key presses make one smooth move to the last pitch instead of ten overlapping
-    ones. Each move is a full level pose (no roll, no turn), and the head's real pose is read back: a head
-    that ends up rolled or off by more than TOLERANCE_DEG is reported (sending it again does not help)."""
-
-    TOLERANCE_DEG = 1.5
-
-    def __init__(self, mini, warn=print):
+    def __init__(self, mini):
         self.mini = mini
-        self.warn = warn                # called with a message; the server points it at the page log
-        self.pitch = 0.0                # the last pitch asked for
-        self._wanted = None
-        self._wake = threading.Event()
-        threading.Thread(target=self._run, daemon=True).start()
+        self.pitch = 0.0
 
     def set_pitch(self, degrees):
-        self.pitch = self._wanted = degrees
-        self._wake.set()
-
-    def _run(self):
-        while True:
-            self._wake.wait()
-            self._wake.clear()
-            try:
-                self._move(self._wanted)
-            except Exception as error:      # a daemon hiccup must not kill the thread
-                self.warn(f"head move failed: {error}")
-
-    def _actual_degrees(self):
-        """(roll, pitch, yaw) of the head right now, in degrees."""
-        from reachy_mini.utils.rotation import Rotation
-        pose = np.asarray(self.mini.get_current_head_pose())
-        return Rotation.from_matrix(pose[:3, :3]).as_euler("xyz", degrees=True)
-
-    def _move(self, degrees):
         from reachy_mini.utils import create_head_pose
-        pose = create_head_pose(x=config.HEAD_X_MM, roll=0, pitch=degrees, yaw=0, mm=True, degrees=True)
+        pose = create_head_pose(x=config.HEAD_X_MM, pitch=degrees, mm=True, degrees=True)
         self.mini.goto_target(head=pose, duration=0.3)
-        if self._wanted != degrees:
-            return                          # a newer request is waiting: go straight to it
-        time.sleep(0.15)
-        roll, pitch, yaw = self._actual_degrees()
-        if max(abs(roll), abs(yaw), abs(pitch - degrees)) > self.TOLERANCE_DEG:
-            self.warn(f"the head did not settle where it was told: roll {roll:.1f}, pitch {pitch:.1f} "
-                      f"(asked {degrees:g}), turn {yaw:.1f} degrees")
+        self.pitch = degrees
 
     def get_pitch(self):
         return self.pitch
