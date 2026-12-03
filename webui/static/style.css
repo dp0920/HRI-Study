@@ -420,12 +420,7 @@ button.submitted::after {
   min-width: 0;
 }
 
-.pill.sheet-ok {
-  background: #e3f6dd;
-  color: #2e6b22;
-}
-
-.pill.sheet-wait {
-  background: #fff8c4;
-  color: #7a6400;
+#results-dir {
+  font-size: 11px;
+  word-break: break-all;
 }

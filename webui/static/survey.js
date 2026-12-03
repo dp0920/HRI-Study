@@ -1,5 +1,3 @@
-// The questionnaire page: /survey?part=A|B|C|log[&round=practice|1|2|3]. The form is built from the
-// definitions in webui/survey.py (GET /api/survey) and posted back to /api/survey.
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const part = params.get("part");
@@ -91,7 +89,6 @@ function showErrors(errors) {
   first?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
-// The researcher log starts with what the last trial recorded (time, bumps, how it ended).
 function logPrefill(info) {
   const prefill = {};
   try { prefill.surface = localStorage.getItem("study.surface") || ""; } catch { /* private window */ }

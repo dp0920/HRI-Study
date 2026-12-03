@@ -1,14 +1,7 @@
-"""The questionnaires (Parts A, B and C), the researcher's round log, counterbalancing, and scoring.
-
-Every submission is checked here, then saved by results.py: a CSV in results/ and, if it is set up,
-a row in the Google Sheet. The page builds its forms from SURVEYS, so a question is changed in one
-place. Each part's CSV/sheet columns are `columns(part)`.
-"""
-import itertools
 import re
 from datetime import datetime
 
-# Condition letters the participant sees -> the study's condition names (config.CONDITIONS).
+# Condition letters the participant sees
 CONDITIONS = {
     "A": {"study": "haptic", "name": "Haptic",
           "read_aloud": "You will feel a vibration when the sphero gets close to a wall."},
@@ -18,11 +11,9 @@ CONDITIONS = {
           "read_aloud": "No feedback is provided."},
 }
 LETTERS = tuple(CONDITIONS)
-PRACTICE_CONDITION = "C"   # one practice round with no feedback, before round 1
-STUDY_K = 1.5              # the same cell size (in Sphero diameters) for every round
+PRACTICE_CONDITION = "C" 
+STUDY_K = 1.5
 
-# Every order of the 3 conditions: each condition comes in each position twice and follows every
-# other condition equally often. Assign orders in turn and recruit in multiples of 6.
 ORDERS = {i + 1: list(p) for i, p in enumerate(
     [("A", "B", "C"), ("B", "C", "A"), ("C", "A", "B"), ("A", "C", "B"), ("B", "A", "C"), ("C", "B", "A")])}
 ROUNDS = len(LETTERS)
@@ -162,13 +153,11 @@ def columns(part):
 
 
 def rounds(order):
-    """[(round, position, letter)]: the practice round, then the order's rounds."""
     return [("practice", 0, PRACTICE_CONDITION)] + [(str(i + 1), i + 1, letter)
                                                     for i, letter in enumerate(ORDERS[order])]
 
 
 def validate(part, answers):
-    """(clean answers by column, {question id: what is wrong})."""
     clean, errors = {}, {}
     for q in questions(part):
         qid, kind = q["id"], q["type"]
@@ -220,8 +209,6 @@ def validate(part, answers):
 
 
 def score(part, clean):
-    """Part B: enjoyment = mean of E1–E7 with E3 and E7 reversed (8 − rating); feedback quality =
-    mean of F1–F3. F4 (annoyance) and F5 (social presence) are reported on their own."""
     if part != "B":
         return {}
     reverse = {q["id"] for q in questions("B") if q.get("reverse")}
@@ -232,7 +219,7 @@ def score(part, clean):
 
 
 class Session:
-    """One participant: their ID, their counterbalancing order, and what has been submitted."""
+    """One participant-- their ID, their counterbalancing order, and what has been submitted."""
 
     def __init__(self):
         self.participant, self.order, self.done = "", None, set()

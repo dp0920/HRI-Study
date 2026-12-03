@@ -33,7 +33,7 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
     def snapshot():
         return state.to_dict() | {"sphero": sphero.to_dict() if sphero else None,
                                   "study": study.to_dict() if study else None,
-                                  "survey": session.to_dict() | {"sheet": results.to_dict()} if results else None}
+                                  "survey": session.to_dict() | {"results": results.to_dict()} if results else None}
 
     def send_all(msg):
         """Send a message to every page. Safe to call from any thread."""
@@ -49,8 +49,6 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
     if study:
         study.send = send_all            # warnings and the tracked Sphero
         study.on_change = broadcast_state
-    if results and results.sheet:
-        results.sheet.on_change = broadcast_state
 
     def save(path, image):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -133,7 +131,7 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
             return JSONResponse({"ok": False, "errors": errors}, 422)
         results.save(part, row)
         broadcast_state()
-        return {"ok": True, "sheet": results.to_dict()}
+        return {"ok": True}
 
     @app.get("/video.mjpg")
     def video(limit: int = 0):

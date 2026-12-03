@@ -153,10 +153,9 @@ function renderTrial(t) {
   $("trial-stats").textContent = t.trial ? `${t.condition}: ${t.warnings} warnings, ${t.bumps} bumps` : "";
 }
 
-// ---- session & surveys: the participant's order, which feedback each round uses, the forms ----
-let surveyDefs = null;        // orders and conditions, from /api/survey
-let surveyDefsLoad = null;    // the one fetch of them
-let currentRound = null;      // the round the researcher last set up
+let surveyDefs = null;
+let surveyDefsLoad = null;
+let currentRound = null;
 
 async function renderSession(sv, s) {
   $("session").hidden = !sv;
@@ -170,11 +169,7 @@ async function renderSession(sv, s) {
   });
   await surveyDefsLoad;
   if (sv !== state.survey) return;  // a newer state arrived while loading
-  const sheet = sv.sheet;
-  $("sheet-status").textContent = !sheet.configured ? "CSV only"
-    : sheet.unsent ? `${sheet.unsent} waiting for Google Sheet` : "Google Sheet ✓";
-  $("sheet-status").className = `pill ${!sheet.configured ? "" : sheet.unsent ? "sheet-wait" : "sheet-ok"}`;
-  $("sheet-status").title = sheet.error || (sheet.configured ? "" : "Answers are saved to results/. Set up google_sheet.json to send them to a Google Sheet.");
+  $("results-dir").textContent = sv.results.dir;
 
   const started = Boolean(sv.participant);
   $("session-body").hidden = !started;
