@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from webui import config
 from webui.backends import make_fake_backends
 from webui.log import LogBus
 from webui.server import create_app
@@ -15,9 +16,9 @@ from test_study import FakeTracker, open_maze
 
 @pytest.fixture
 def rig(tmp_path):
-    frames, head = make_fake_backends(640, 360)
+    frames, head = make_fake_backends(1920, 1080)
     log = LogBus()
-    state = AppState(frames.size(), head, log, seed=3)
+    state = AppState(frames.size(), head, log)
     state.start()
     made = []
     sphero = SpheroService(log, factory=lambda name: made.append(FakeBolt(name)) or made[-1])
@@ -36,7 +37,7 @@ def test_the_stick_drives_the_sphero(rig):
         ws.send_json({"type": "command", "name": "trial_end"})     # anything after it: the drive was handled
         wait_for(ws, is_state)
     sphero.wait_idle()
-    assert ("drive", 90, 100) in made[0].calls
+    assert ("drive", 90, config.DRIVE_MAX_SPEED) in made[0].calls
 
 
 def test_trial_over_the_websocket_and_a_warning_reaches_the_page(rig):

@@ -5,6 +5,7 @@
 !.gitignore
 !requirements.txt
 !requirements-reachy.txt
+!start_daemon.sh
 !methodology.tex
 !figures/
 !figures/*.jpg

@@ -54,6 +54,36 @@ h2 {
   border-color: #e09a9a;
 }
 
+/* a warning from the server (e.g. "Type a participant ID"), for a few seconds */
+#toast {
+  margin: 8px 12px 0;
+  padding: 8px 12px;
+  border: 1px solid #e09a9a;
+  background: #ffdede;
+  font-size: 18px;
+  font-weight: bold;
+}
+
+/* the participant's clock, on the video */
+#timer {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 22px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 64px;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+#timer.low {
+  background: rgba(200, 0, 0, 0.85);
+}
+
 main {
   flex: 1;
   min-height: 0;

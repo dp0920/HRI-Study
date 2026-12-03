@@ -60,3 +60,22 @@ def test_a_far_wall_straight_ahead_warns_only_when_close_in_time(barrier):
 def test_touching_a_drawn_wall_is_a_bump(barrier):
     assert barrier.touching((300, 360)) is True           # 40 mm from the far wall
     assert barrier.touching(MIDDLE) is False
+
+
+def test_inside_a_walls_margin_the_sphero_can_leave_by_any_way_that_is_not_further_in(barrier):
+    p = (300, 385)                                        # 15 mm from the far wall: inside its margin (h < 0)
+    assert barrier.check(p, (0, 300))[0] < 0
+    assert barrier.check(p, (0, 300))[1] is True          # further in: still a hit
+    assert barrier.check(p, (0, -20))[1] is False         # out, however slowly
+    assert barrier.check(p, (300, 0))[1] is False         # along the wall
+    assert barrier.check(p, (300, -30))[1] is False       # out and sideways
+
+
+def test_limit_leaves_a_safe_command_alone_slows_a_predicted_hit_and_lets_it_back_out(barrier):
+    assert barrier.limit(MIDDLE, 90, 60) == (60, "")                 # along the corridor
+    speed, note = barrier.limit(MIDDLE, 0, 60)                        # toward the far wall, close: a predicted hit
+    assert speed == round(60 * config.HIT_SPEED_FACTOR) and note == f"slowed to {speed}"
+    assert barrier.limit(MIDDLE, 0, 0) == (0, "")                     # stopped: nothing to limit
+    inside = (300, 385)                                               # overlapping the far wall
+    assert barrier.limit(inside, 0, 60) == (0, "in a wall: only away from it")     # further in
+    assert barrier.limit(inside, 180, 60) == (60, "")                 # straight out, toward the camera

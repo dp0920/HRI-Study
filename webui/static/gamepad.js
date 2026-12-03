@@ -1,5 +1,5 @@
-// The game controller (the PS5 controller, or any the browser knows) and the two warnings the page
-// gives: vibration and a beep. The page sends the left stick to the server, which drives the
+// The game controller (the PS5 controller, or any the browser knows) and the warning the page
+// gives: vibration. The page sends the left stick to the server, which drives the
 // Sphero; the server sends a "signal" message back when the CBF predicts a wall hit.
 
 export const SEND_EVERY_MS = 100; // stick updates to the server: 10 a second
@@ -36,24 +36,4 @@ export async function rumble(pad, { ms, strength }) {
   } catch (err) {
     return { ok: false, note: String(err) };
   }
-}
-
-// The audio warning: a sine beep with 10 ms fades, so it doesn't click. Browsers let a page make
-// sound only after a click or key press on it, so the page starts `audio` on the first one.
-export function beep(audio, { hz, ms }) {
-  if (!audio) return { ok: false, note: "sound not started: click the page once" };
-  if (audio.state !== "running") return { ok: false, note: "sound is blocked: click the page once" };
-  const t = audio.currentTime, s = ms / 1000, fade = 0.01, level = 0.4;
-  const osc = audio.createOscillator();
-  const gain = audio.createGain();
-  osc.frequency.value = hz;
-  gain.gain.setValueAtTime(0, t);
-  gain.gain.linearRampToValueAtTime(level, t + fade);
-  gain.gain.setValueAtTime(level, t + s - fade);
-  gain.gain.linearRampToValueAtTime(0, t + s);
-  osc.connect(gain);
-  gain.connect(audio.destination);
-  osc.start(t);
-  osc.stop(t + s);
-  return { ok: true, note: "" };
 }

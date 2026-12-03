@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { beep, canVibrate, firstPad, leftStick, padName, rumble } from "../../webui/static/gamepad.js";
+import { canVibrate, firstPad, leftStick, padName, rumble } from "../../webui/static/gamepad.js";
 
 const DUALSENSE = "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)";
 
@@ -46,38 +46,4 @@ test("rumble says why it failed", async () => {
   const broken = pad({ result: new Error("NotSupportedError") }).p;
   assert.deepEqual(await rumble(broken, { ms: 250, strength: 1 }), { ok: false, note: "Error: NotSupportedError" });
   assert.equal((await rumble(pad({ result: "preempted" }).p, { ms: 250, strength: 1 })).ok, true);
-});
-
-function fakeAudio(state = "running") {
-  const calls = [];
-  const param = (name) => ({
-    setValueAtTime: (v, t) => calls.push([name, "set", v, t]),
-    linearRampToValueAtTime: (v, t) => calls.push([name, "ramp", v, t]),
-  });
-  return {
-    calls, state, currentTime: 2, destination: "speakers",
-    createOscillator: () => ({
-      frequency: { value: 0 },
-      connect(node) { calls.push(["osc", "connect", node.name]); },
-      start(t) { calls.push(["osc", "start", this.frequency.value, t]); },
-      stop(t) { calls.push(["osc", "stop", t]); },
-    }),
-    createGain: () => ({ name: "gain", gain: param("gain"), connect: (d) => calls.push(["gain", "connect", d]) }),
-  };
-}
-
-test("beep: a fading sine at the server's pitch and length", () => {
-  const audio = fakeAudio();
-  assert.deepEqual(beep(audio, { hz: 880, ms: 150 }), { ok: true, note: "" });
-  assert.deepEqual(audio.calls.find((c) => c[1] === "start"), ["osc", "start", 880, 2]);
-  assert.deepEqual(audio.calls.find((c) => c[1] === "stop"), ["osc", "stop", 2.15]);
-  const envelope = audio.calls.filter((c) => c[0] === "gain" && c[1] !== "connect");
-  assert.deepEqual(envelope.at(0), ["gain", "set", 0, 2]);              // starts silent...
-  assert.deepEqual(envelope.at(-1), ["gain", "ramp", 0, 2.15]);         // ...and fades out at the end
-  assert.ok(audio.calls.some((c) => c[0] === "gain" && c[1] === "connect" && c[2] === "speakers"));
-});
-
-test("beep needs the page to have been clicked first", () => {
-  assert.equal(beep(null, { hz: 880, ms: 150 }).ok, false);
-  assert.match(beep(fakeAudio("suspended"), { hz: 880, ms: 150 }).note, /click the page/);
 });

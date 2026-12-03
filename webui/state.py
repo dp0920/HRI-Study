@@ -2,42 +2,46 @@
 
 Steps (phase):
   AIM      point the camera at the floor (tilt the Reachy's head, or move the phone by hand)
-  SIZE     enter the size of the rectangle lying on the floor
-  CORNERS  click its 4 corners: near-left, near-right, far-right, far-left
-  CHECK    the maze is drawn in perspective; put the sphero in a cell to check the scale
+  CORNERS  the camera finds the ArUco marker's 4 corners (or you click them)
+  CHECK    the study's fixed maze is drawn in perspective just beyond the marker; check the scale
   DONE     ready; clicking the video marks where the floor ends (e.g. a wall)
+The marker is always config.MARKER_MM wide. The maze is one of the fixed bank (maze_bank.py): the
+same walls, size and place relative to the marker every time. The Sphero is put on the entrance by hand before each trial.
 """
-import random
-
 import numpy as np
 from floor import FloorPlane          # src/reachy/floor.py
 
 from . import config
-from .maze import clamp, clamp_k, generate_maze
+from .maze import clamp
+from .maze_bank import load_bank
 
-PHASES = ("AIM", "SIZE", "CORNERS", "CHECK", "DONE")
+PHASES = ("AIM", "CORNERS", "CHECK", "DONE")
 CORNER_NAMES = ("near-left", "near-right", "far-right", "far-left")
 
-PROMPT_AIM_HEAD = "Tilt the head until the floor, the Sphero and your rectangle are in view, then click Next"
-PROMPT_AIM_HAND = "Point the camera at the floor so the Sphero and your rectangle are in view, then click Next"
-PROMPT_SIZE = "Measure the rectangle on the floor and enter its size, then click Next"
-PROMPT_BAD_CORNERS = ("Those 4 points don't make the rectangle. Click the corners in order: "
+PROMPT_AIM_HEAD = "Tilt the head until the floor, the Sphero and the ArUco marker are in view, then click Next"
+PROMPT_AIM_HAND = "Point the camera at the floor so the Sphero and the ArUco marker are in view, then click Next"
+PROMPT_BAD_CORNERS = ("Those 4 points don't make a square. Click the corners in order: "
                       "near-left, near-right, far-right, far-left")
-PROMPT_NO_FIT = "No maze fits on the visible floor: use smaller cells, or aim the camera lower and recalibrate"
+PROMPT_MARKER = ("Lay the ArUco marker flat in view of the camera, then click Detect marker "
+                 "(or click its four corners by hand, near-left first)")
+PROMPT_NO_MARKER = ("No ArUco marker found. Is the whole square in view, flat, and lit without glare? "
+                    "Try again, or click its four corners by hand")
 PROMPT_NOT_FLOOR = "That point is above the horizon, so it isn't floor. Click lower"
 
 
 class AppState:
     def __init__(self, frame_size, head, log, backend="fake", pitch=config.PITCH,
-                 k=config.CELL_IN_SPHEROS, seed=None, rect_mm=(config.REF_W_MM, config.REF_D_MM)):
+                 bank=None, maze_id=None):
         self.frame_w, self.frame_h = frame_size
         self.head = head                  # None: the camera is aimed by hand
         self.log = log
         self.backend = backend
         self.pitch = clamp(pitch, -config.PITCH_LIMIT, config.PITCH_LIMIT)
-        self.k = clamp_k(k)
-        self.rng = random.Random(seed)
-        self.rect_mm = tuple(float(v) for v in rect_mm)
+        self.bank = load_bank() if bank is None else bank      # the study's fixed mazes
+        self.maze_id = self.bank[0].id if maze_id is None else maze_id
+        if self.maze_id not in [item.id for item in self.bank]:
+            raise ValueError(f"there is no maze {self.maze_id} in the bank")
+        self.rect_mm = (float(config.MARKER_MM), float(config.MARKER_MM))    # the marker, a square
         self.phase = "AIM"
         self.clicks = []
         self.floor = self.layout = self.maze = self.floor_end_y = None
@@ -68,11 +72,10 @@ class AppState:
             "step": PHASES.index(self.phase) + 1,
             "clicks": [list(p) for p in self.clicks],
             "corner_names": list(CORNER_NAMES),
-            "rect_mm": list(self.rect_mm),
-            "rect_presets": config.REF_PRESETS,
-            "k": self.k,
+            "marker_mm": config.MARKER_MM,
             "sphero_mm": config.SPHERO_MM,
             "floor_end": self.floor_end_y is not None,
+            "bank": {"ids": [item.id for item in self.bank], "id": self.maze_id},
             "maze": maze,
             "prompt": self.prompt,
         }
@@ -83,20 +86,22 @@ class AppState:
 
     def go(self, phase):
         self.phase = phase
-        if phase == "AIM":
-            self.set_prompt(self.aim_prompt())
-        elif phase == "SIZE":
-            self.set_prompt(PROMPT_SIZE)
-        elif phase == "CORNERS":
-            self.clear_floor()
-            self.prompt_corner()
-        elif phase == "DONE":
-            self.set_prompt(self.ready_text() + ". Click where the floor ends to keep the maze off a wall")
+        match phase:
+            case "AIM":
+                self.set_prompt(self.aim_prompt())
+            case "CORNERS":
+                self.clear_floor()
+                self.prompt_corner()
+            case "CHECK":
+                self.build_maze()
+            case "DONE":
+                self.set_prompt(self.ready_text() + ". Click where the floor ends to keep the maze off a wall")
 
     def prompt_corner(self, warning=None):
         i = len(self.clicks)
-        w, d = self.rect_mm
-        text = f"Click the {CORNER_NAMES[i].upper()} corner of the {w:g} × {d:g} mm rectangle ({i + 1} of 4)"
+        text = f"Click the {CORNER_NAMES[i].upper()} corner of the {config.MARKER_MM:g} mm marker ({i + 1} of 4)"
+        if i == 0 and not warning:
+            text = PROMPT_MARKER
         if warning:
             self.set_prompt(f"{warning}. {text}", "warn")
         else:
@@ -112,53 +117,61 @@ class AppState:
         """Returns True if the click did something."""
         if not (0 <= x < self.frame_w and 0 <= y < self.frame_h):
             return False
-        if self.phase == "CORNERS":
-            self.clicks.append((x, y))
-            if len(self.clicks) < 4:
-                self.prompt_corner()
+        match self.phase:
+            case "CORNERS":
+                self.clicks.append((x, y))
+                if len(self.clicks) < 4:
+                    self.prompt_corner()
+                    return True
+                floor = FloorPlane.from_clicks(self.clicks, *self.rect_mm, frame_size=(self.frame_w, self.frame_h))
+                if floor is None:
+                    self.clicks = []
+                    self.prompt_corner(PROMPT_BAD_CORNERS)
+                    return True
+                self.floor, self.clicks = floor, []
+                self.go("CHECK")
                 return True
-            floor = FloorPlane.from_clicks(self.clicks, *self.rect_mm)
-            if floor is None:
-                self.clicks = []
-                self.prompt_corner(PROMPT_BAD_CORNERS)
+            case "CHECK" | "DONE" if self.floor is not None and self.maze is not None:
+                y_end = self.floor.floor_point_from_pixel((x, y))
+                if y_end is None:
+                    self.set_prompt(PROMPT_NOT_FLOOR, "warn")
+                    return True
+                self.floor_end_y = y_end
+                self.log.emit(f"floor ends {y_end:.0f} mm beyond the marker's near edge")
+                self.build_maze()
                 return True
-            self.floor, self.clicks = floor, []
-            self.phase = "CHECK"
-            self.build_maze()
-            return True
-        if self.phase in ("CHECK", "DONE") and self.floor is not None:
-            y_end = self.floor.floor_point_from_pixel((x, y))
-            if y_end is None:
-                self.set_prompt(PROMPT_NOT_FLOOR, "warn")
-                return True
-            self.floor_end_y = y_end
-            self.log.emit(f"floor ends {y_end:.0f} mm beyond the rectangle's near edge")
-            self.build_maze()
-            return True
         return False
+
+    def set_marker(self, corners):
+        """The camera's answer to "Detect marker": the marker's 4 corners (marker order), or None if
+        it was not seen. Builds the floor from it and shows the maze."""
+        if self.phase != "CORNERS":
+            return False
+        floor = None if corners is None else FloorPlane.from_marker(corners, self.rect_mm[0],
+                                                                    frame_size=(self.frame_w, self.frame_h))
+        if floor is None:
+            self.set_prompt(PROMPT_NO_MARKER, "warn")
+            return True
+        self.floor, self.clicks = floor, []
+        self.log.emit(f"ArUco marker found ({self.rect_mm[0]:g} mm)")
+        self.go("CHECK")
+        return True
 
     def handle_command(self, name, args=None):
         args = args or {}
         match name:
             case "next":
                 if self.phase == "AIM":
-                    self.go("SIZE")
-                elif self.phase == "SIZE":
-                    if ("w" in args or "d" in args) and not self.set_rect(
-                            args.get("w", self.rect_mm[0]), args.get("d", self.rect_mm[1])):
-                        return
                     self.go("CORNERS")
             case "back":
-                previous = {"SIZE": "AIM", "CORNERS": "SIZE", "CHECK": "CORNERS", "DONE": "CHECK"}
-                if self.phase in ("SIZE", "CORNERS"):
+                previous = {"CORNERS": "AIM", "CHECK": "CORNERS", "DONE": "CHECK"}
+                if self.phase == "CORNERS":
                     self.clear_floor()
                 if self.phase == "DONE":
                     self.phase = "CHECK"
                     self.prompt_check()
                 elif self.phase in previous:
                     self.go(previous[self.phase])
-            case "set_rect":
-                self.set_rect(args["w"], args["d"])
             case "undo":
                 if self.phase == "CORNERS" and self.clicks:
                     self.clicks.pop()
@@ -176,37 +189,17 @@ class AppState:
                     self.floor_end_y = None
                     self.log.emit("floor end cleared")
                     self.build_maze()
+            case "maze":
+                self.select_maze(args.get("id"))
             case "new_maze":
-                if self.maze is None:
-                    self.log.emit("No maze yet: finish the setup steps first", "warn")
-                else:
-                    self.maze = generate_maze(self.maze.cols, self.maze.rows, self.rng)
-                    self.segments = self.wall_segments()
-                    self.log.emit("new maze")
-            case "cell_bigger":
-                self.change_k(config.K_STEP)
-            case "cell_smaller":
-                self.change_k(-config.K_STEP)
+                ids = [item.id for item in self.bank]
+                self.select_maze(ids[(ids.index(self.maze_id) + 1) % len(ids)])
             case "tilt_up":
                 self.tilt(-config.PITCH_STEP)
             case "tilt_down":
                 self.tilt(config.PITCH_STEP)
             case _:
                 raise ValueError(f"unknown command {name!r}")
-
-    def set_rect(self, w, d):
-        """Returns False (and says why) if the size is not a sensible number of mm."""
-        lo, hi = config.REF_MIN_MM, config.REF_MAX_MM
-        try:
-            w, d = float(w), float(d)
-        except (TypeError, ValueError):
-            w = d = float("nan")
-        if not (lo <= w <= hi and lo <= d <= hi):
-            self.set_prompt(f"Enter the rectangle's size in mm: {lo}-{hi} on each side", "warn")
-            return False
-        self.rect_mm = (w, d)
-        self.log.emit(f"rectangle = {w:g} × {d:g} mm")
-        return True
 
     def tilt(self, delta):
         if self.head is None:
@@ -224,39 +217,50 @@ class AppState:
         if new != wanted:
             self.log.emit(f"pitch limit reached (±{config.PITCH_LIMIT}°)", "warn")
 
-    def change_k(self, delta):
-        new = clamp_k(self.k + delta)
-        if new == self.k:
-            self.log.emit(f"cell size already at its limit ({self.k:g} Spheros)", "warn")
+    def select_maze(self, maze_id):
+        """Use bank maze maze_id (drawn at once if the floor is known)."""
+        try:
+            maze_id = int(maze_id)
+        except (TypeError, ValueError):
+            maze_id = None
+        if maze_id not in [item.id for item in self.bank]:
+            self.log.emit(f"There is no maze {maze_id!r}: pick one of {[item.id for item in self.bank]}", "warn")
             return
-        self.k = new
-        self.log.emit(f"cell = {self.k:g} Spheros ({self.k * config.SPHERO_MM / 10:.1f} cm)")
-        if self.floor is not None:
+        self.maze_id = maze_id
+        self.log.emit(f"maze {maze_id} selected")
+        if self.floor is not None and self.phase in ("CHECK", "DONE"):
             self.build_maze()
 
     # ---- the maze on the floor ----
+    def current_maze(self):
+        return next(item for item in self.bank if item.id == self.maze_id)
+
     def ready_text(self):
-        m = self.maze
-        return f"Ready: {m.cols} × {m.rows} maze, cells {self.layout.cell_mm / 10:.1f} cm"
+        item = self.current_maze()
+        return f"Ready: maze {item.id} ({item.cols} × {item.rows}, cells {item.cell_mm / 10:.1f} cm)"
 
     def prompt_check(self):
+        item = self.current_maze()
         if self.maze is None:
-            self.set_prompt(PROMPT_NO_FIT, "warn")
+            self.set_prompt(f"Maze {item.id} doesn't fit in view beyond the marker: move the marker nearer the "
+                            "camera, or aim the camera so more floor is in view, then recalibrate", "warn")
         else:
-            self.set_prompt(f"Put the Sphero in a cell: each cell should be about {self.k:g} Spheros wide "
-                            f"({self.layout.cell_mm / 10:.1f} cm). Does it look right?")
+            self.set_prompt(f"Maze {item.id} ({item.cols} × {item.rows}, cells {item.cell_mm / 10:.1f} cm) lies just "
+                            "beyond the marker. Does it look right? Before each trial, put the Sphero on the "
+                            "entrance (the gap in the far wall)")
 
     def build_maze(self):
-        cell_mm = self.k * config.SPHERO_MM
-        self.layout = self.floor.layout_maze(self.frame_w, self.frame_h, cell_mm, self.floor_end_y)
+        item = self.current_maze()
+        self.layout = self.floor.place_maze(item.cols, item.rows, item.cell_mm, item.entrance_col, self.rect_mm[1],
+                                            config.MAZE_GAP_MM, self.frame_w, self.frame_h, self.floor_end_y)
         if self.layout is None:
             self.maze, self.segments = None, []
             if self.phase == "DONE":
                 self.phase = "CHECK"
         else:
-            self.maze = generate_maze(self.layout.cols, self.layout.rows, self.rng)
+            self.maze = item.maze()
             self.segments = self.wall_segments()
-            self.log.emit(f"{self.maze.cols}x{self.maze.rows} maze, cell {cell_mm:.0f} mm")
+            self.log.emit(f"maze {item.id}: {item.cols}x{item.rows}, cell {item.cell_mm:.1f} mm")
         if self.phase == "DONE":
             self.prompt = self.ready_text()
         else:

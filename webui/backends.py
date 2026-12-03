@@ -1,5 +1,3 @@
-import subprocess
-import sys
 import threading
 import time
 import urllib.request
@@ -42,11 +40,14 @@ class FakeHeadDriver:
 
 
 class FakeFrameSource:
-    """A grey floor seen at an angle, with a dark rectangle to calibrate on and a sphero."""
+    """A grey floor seen at an angle, with a dark 123 mm square (the marker) to calibrate on, and a sphero
+    standing on the entrance of the first bank maze. The geometry is a real camera's: 610 mm up, looking
+    down 26 degrees, focal length 1000 px, with the square 900 mm out."""
 
-    # corners of the drawn rectangle as fractions of the frame, in calibration click order:
+    # corners of the drawn square as fractions of the frame, in calibration click order:
     # near-left, near-right, far-right, far-left
-    RECT = ((0.344, 0.833), (0.656, 0.833), (0.578, 0.574), (0.422, 0.574))
+    RECT = ((0.471739, 0.602849), (0.528261, 0.602849), (0.52575, 0.553574), (0.47425, 0.553574))
+    SPHERO = (0.392864, 0.316481)         # the entrance cell of a maze lying 80 mm beyond the square
 
     def __init__(self, width=1920, height=1080, head=None):
         self.w, self.h, self.head = width, height, head
@@ -59,14 +60,19 @@ class FakeFrameSource:
         """The rectangle's corners in frame pixels, in calibration click order."""
         return [(x * self.w, y * self.h) for x, y in self.RECT]
 
+    def sphero_center(self):
+        """Where the fake sphero's centre is drawn, in frame pixels (shifted by the head pitch)."""
+        shift = int((self.head.get_pitch() - config.PITCH) * 12) if self.head else 0
+        return int(self.w * self.SPHERO[0]), int(self.h * self.SPHERO[1]) - shift
+
     def size(self):
         return self.w, self.h
 
     def get_frame(self):
         self.count += 1
         frame = self.table.copy()
-        shift = int((self.head.get_pitch() - config.PITCH) * 12) if self.head else 0
-        cv2.circle(frame, (self.w // 2, int(self.h * 0.7) - shift), self.h // 36, (70, 70, 75), -1, cv2.LINE_AA)
+        cv2.circle(frame, self.sphero_center(), self.h // 36, (70, 70, 75), -1, cv2.LINE_AA)
+        cv2.circle(frame, self.sphero_center(), self.h // 90, (255, 0, 255), -1, cv2.LINE_AA)   # its light
         cv2.putText(frame, f"FAKE frame {self.count}", (20, self.h - 24),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.9, (90, 90, 90), 2)
         return frame
@@ -181,10 +187,11 @@ class ReachyHeadDriver:
             self.mini.goto_target(antennas=np.array(target), duration=seconds)
 
 
-def make_reachy_backends(project_root):
+def make_reachy_backends():
     from reachy_mini import ReachyMini
+    from camera import CameraExposure   # src/reachy/camera.py
     try:
-        subprocess.run([sys.executable, str(project_root / "reachy_setup.py")], check=True, timeout=15)
+        CameraExposure().enable()
     except Exception as exc:
         print(f"warning: camera exposure helper failed ({exc}); the image may be darker", flush=True)
     mini = ReachyMini()

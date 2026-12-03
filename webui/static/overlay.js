@@ -57,10 +57,12 @@ export function drawOverlay(canvas, state, track = null) {
     });
   }
 
-  // the tracked Sphero: a blue ring, red while a wall hit is predicted
+  // the tracked Sphero: a ring, so you can see tracking works. Blue; red while a wall hit is predicted,
+  // except during a trial: a red ring would be a visual warning in every condition.
   if (track && track.sphero) {
+    const trial = Boolean(track.study && track.study.running);
     const [x, y, r] = track.sphero.px;
-    ctx.strokeStyle = track.warn ? WARN_COLOR : TRACK_COLOR;
+    ctx.strokeStyle = track.warn && !trial ? WARN_COLOR : TRACK_COLOR;
     ctx.lineWidth = 3 * px;
     ctx.beginPath();
     ctx.arc(x, y, r + 4 * px, 0, 2 * Math.PI);

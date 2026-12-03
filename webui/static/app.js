@@ -1,10 +1,10 @@
 import { displayToFrame } from "./coords.js";
 import { drawOverlay, drawMinimap } from "./overlay.js";
 import { headTransform } from "./head.js";
-import { SEND_EVERY_MS, beep, canVibrate, firstPad, leftStick, padName, rumble } from "./gamepad.js";
+import { SEND_EVERY_MS, canVibrate, firstPad, leftStick, padName, rumble } from "./gamepad.js";
 
 const KEYS = {
-  w: "tilt_up", s: "tilt_down", "=": "cell_bigger", "+": "cell_bigger", "-": "cell_smaller",
+  w: "tilt_up", s: "tilt_down",
   n: "new_maze", c: "recalibrate", p: "screenshot", f: "save_frame",
 };
 const SPHERO_LABELS = {
@@ -14,15 +14,16 @@ const SPHERO_LABELS = {
 const $ = (id) => document.getElementById(id);
 let state = null;
 let socket = null;
-let sizeFilled = false; // fill the size inputs from the server once, then leave them to the user
 let track = null;       // the tracked Sphero and the trial clock, ~15 times a second
-let audio = null;       // Web Audio for the beep, started by the first click or key press
+let replayUntil = 0;    // log lines re-sent when the page connects are not shown as warnings
+let toastTimer = null;
 
 function connect() {
   socket = new WebSocket(`ws://${location.host}/ws`);
   socket.onopen = () => {
     $("conn").textContent = "connected";
     $("log").replaceChildren(); // the server re-sends recent log lines
+    replayUntil = Date.now() + 1500;
   };
   socket.onmessage = (event) => {
     const msg = JSON.parse(event.data);
@@ -53,17 +54,17 @@ function render(s) {
   document.body.classList.toggle("has-head", s.has_head);
   $("video-box").style.aspectRatio = `${s.frame.width} / ${s.frame.height}`;
 
-  $("banner").textContent = (s.step <= 4 ? `Step ${s.step} of 4: ` : "") + s.prompt;
+  $("banner").textContent = (s.step <= 3 ? `Step ${s.step} of 3: ` : "") + s.prompt;
   $("banner").className = s.phase === "DONE" ? "done" : "";
   renderSetup(s);
   renderSphero(s.sphero);
   renderStudy(s.study);
-  renderSession(s.survey, s);
+  renderSession(s.survey);
 
   drawOverlay($("overlay"), s, track);
   drawMinimap($("minimap"), s);
   $("minimap-caption").textContent = s.maze
-    ? `${s.maze.cols} × ${s.maze.rows} · cells ${(s.maze.cell_mm / 10).toFixed(1)} cm (${s.k} Spheros)`
+    ? `Maze ${s.maze.id} · ${s.maze.cols} × ${s.maze.rows} · cells ${(s.maze.cell_mm / 10).toFixed(1)} cm`
     : "No maze yet";
   $("head-shape").style.transform = headTransform({ pitch: s.pitch }).css;
   $("pitch").textContent = `pitch ${s.pitch}° (${s.backend})`;
@@ -77,22 +78,8 @@ function renderSetup(s) {
   document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.dataset.phase !== s.phase; });
 
   $("aim-text").textContent = s.has_head
-    ? "Tilt the head until the floor, the Sphero and your rectangle are all in view."
-    : "Point the camera at the floor so the Sphero and your rectangle are both in view.";
-
-  if (!sizeFilled || s.phase !== "SIZE") {
-    $("rect-w").value = s.rect_mm[0];
-    $("rect-d").value = s.rect_mm[1];
-    sizeFilled = s.phase === "SIZE";
-  }
-  if (!$("presets").children.length) {
-    for (const [name, [w, d]] of Object.entries(s.rect_presets)) {
-      const b = document.createElement("button");
-      b.textContent = name;
-      b.onclick = () => { $("rect-w").value = w; $("rect-d").value = d; };
-      $("presets").append(b);
-    }
-  }
+    ? "Tilt the head until the floor, the Sphero and the marker are all in view."
+    : "Point the camera at the floor so the Sphero and the marker are both in view.";
 
   $("corner-list").replaceChildren(...s.corner_names.map((name, i) => {
     const li = document.createElement("li");
@@ -103,12 +90,12 @@ function renderSetup(s) {
 
   const cm = s.maze ? (s.maze.cell_mm / 10).toFixed(1) : null;
   $("check-text").textContent = s.maze
-    ? `Put the Sphero inside one of the green cells. Each cell should be about ${s.k} Spheros wide (${cm} cm), and the maze should look like it lies flat on the floor.`
-    : "No maze fits on the visible floor. Try smaller cells, or aim the camera lower and click the corners again.";
+    ? `Maze ${s.maze.id}: ${s.maze.cols} × ${s.maze.rows}, cells ${cm} cm, lying just beyond the marker. It should look like it lies flat on the floor. Before each trial, put the Sphero on the entrance: the gap in the far wall.`
+    : `Maze ${s.bank.id} doesn't fit in view beyond the marker. Move the marker nearer the camera, or aim the camera so more floor is in view, then detect again.`;
   $("accept").disabled = !s.maze;
   $("done-text").textContent = s.maze
-    ? `Ready: ${s.maze.cols} × ${s.maze.rows} maze, cells ${cm} cm. The entrance is far-left, the exit near-right.`
-    : "No maze fits. Use smaller cells or clear the floor end.";
+    ? `Ready: maze ${s.maze.id}, ${s.maze.cols} × ${s.maze.rows}, cells ${cm} cm. Put the Sphero on the entrance (far-left of the far wall) before each trial.`
+    : "The maze doesn't fit. Clear the floor end or move the marker nearer the camera.";
   $("clear-end").hidden = !s.floor_end;
 }
 
@@ -125,6 +112,10 @@ function renderSphero(sp) {
   $("sphero-connect").disabled = busy;
   $("sphero-connected").hidden = !linked;
   $("sphero-roll-hint").hidden = !linked;
+  $("aim-status").hidden = !linked;
+  $("aim-status").textContent = sp.aim_offset
+    ? `Aimed: headings turned by ${sp.aim_offset}° so up on the stick is away from the camera.`
+    : "Not aimed: click Aim (it rolls forward a moment, once the camera sees its light) so the stick is camera-centric.";
   document.querySelectorAll("#sphero-connected button").forEach((b) => { b.disabled = busy; });
 }
 
@@ -132,32 +123,50 @@ function renderStudy(st) {
   $("study").hidden = !st;
   if (!st) return;
   if (!$("condition").children.length) {
-    for (const c of st.conditions) {
-      const option = document.createElement("option");
-      option.value = option.textContent = c;
-      $("condition").append(option);
-    }
+    $("condition").append(new Option("Planned (random order, its own maze)", "auto"));
+    for (const c of st.conditions) $("condition").append(new Option(c, c));
   }
+  renderMazePicker(state.bank, st.running);
   if (document.activeElement !== $("participant") && !$("participant").value) $("participant").value = st.participant;
-  if (st.running) $("condition").value = st.condition;
   renderTrial(st);
 }
 
+// The maze for the next trial: one of the study's fixed mazes. Locked while a trial runs.
+function renderMazePicker(bank, running) {
+  const picker = $("maze");
+  if (picker.children.length !== bank.ids.length) {
+    picker.replaceChildren(...bank.ids.map((id) => new Option(`Maze ${id}`, id)));
+    picker.onchange = () => command("maze", { id: Number(picker.value) });
+  }
+  picker.value = bank.id;
+  picker.disabled = running;
+}
+
+// The participant's clock: m:ss, red for the last 10 seconds, only while a trial runs.
+function renderTimer(t) {
+  const left = t.running ? t.seconds_left : null;
+  $("timer").hidden = left == null;
+  if (left == null) return;
+  $("timer").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  $("timer").classList.toggle("low", left <= 10);
+}
+
 function renderTrial(t) {
-  $("trial-status").textContent = t.running ? `trial ${t.trial} · ${t.seconds_left} s left`
+  renderTimer(t);
+  $("trial-status").textContent = t.running ? `trial ${t.trial} · maze ${t.maze} · ${t.seconds_left} s left`
     : t.trial ? `trial ${t.trial} done` : "no trial";
   $("trial-status").className = `pill ${t.running ? "running" : ""}`;
   $("trial-start").disabled = t.running;
   $("trial-end").disabled = !t.running;
   $("participant").disabled = $("condition").disabled = t.running;
-  $("trial-stats").textContent = t.trial ? `${t.condition}: ${t.warnings} warnings, ${t.bumps} bumps` : "";
+  $("trial-stats").textContent = t.trial ? `${t.condition}, maze ${t.maze}: ${t.warnings} warnings, ${t.bumps} bumps` : "";
 }
 
 let surveyDefs = null;
 let surveyDefsLoad = null;
 let currentRound = null;
 
-async function renderSession(sv, s) {
+async function renderSession(sv) {
   $("session").hidden = !sv;
   if (!sv) return;
   surveyDefsLoad ||= fetch("/api/survey").then((r) => r.json()).then((defs) => {
@@ -177,8 +186,6 @@ async function renderSession(sv, s) {
     ? `Session: ${sv.participant}, order ${sv.order}. Start session again to switch participant.`
     : "Type the participant ID in the Study panel, pick the next order, then start.";
   if (started && document.activeElement !== $("order")) $("order").value = String(sv.order);
-  $("study-k-row").hidden = s.k === surveyDefs.study_k;
-  $("study-k-text").textContent = `Cells are ${s.k} Spheros; the study uses ${surveyDefs.study_k}.`;
 
   const done = new Set(sv.done);
   document.querySelectorAll(".survey-btn").forEach((b) => b.classList.toggle("submitted", done.has(b.dataset.part)));
@@ -236,13 +243,17 @@ document.querySelectorAll(".survey-btn").forEach((b) => { b.onclick = () => open
 function onTrack(msg) {
   track = msg;
   if (!state) return;
+  const calibrated = state.phase === "CHECK" || state.phase === "DONE";
+  $("track-status").textContent = !calibrated ? ""
+    : msg.sphero ? "Tracking the Sphero: its ring is on the video."
+      : "Not seeing the Sphero's light (it should glow magenta): no warnings, no slowing, no wall bumps.";
   drawOverlay($("overlay"), state, track);
   if (state.study) renderTrial({ ...state.study, ...msg.study });
 }
 
 // A predicted wall hit: give the warning and tell the server whether it played (it is logged).
 async function onSignal(msg) {
-  const result = msg.kind === "haptic" ? await rumble(firstPad(navigator.getGamepads()), msg) : beep(audio, msg);
+  const result = await rumble(firstPad(navigator.getGamepads()), msg);
   send({ type: "command", name: "signal_result", id: msg.id, kind: msg.kind, ...result });
 }
 
@@ -266,12 +277,16 @@ function pollPad(now) {
   requestAnimationFrame(pollPad);
 }
 
-function startAudio() {
-  if (!audio) audio = new AudioContext();
-  if (audio.state === "suspended") audio.resume();
+// A warning or error from the server, big and at the top for a few seconds: the log is easy to miss.
+function toast(text) {
+  $("toast").textContent = text;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 7000);
 }
 
 function addLog(record) {
+  if ((record.level === "warn" || record.level === "error") && Date.now() > replayUntil) toast(record.text);
   const log = $("log");
   const li = document.createElement("li");
   const time = document.createElement("time");
@@ -293,7 +308,7 @@ function flashArrow(up) {
   arrowTimer = setTimeout(() => { $("arrow").textContent = ""; }, 500);
 }
 
-// Clicks on the video: corners while calibrating, the floor's end afterwards.
+// Clicks on the video: the marker's corners while calibrating, the floor's end afterwards.
 $("video-box").onclick = (event) => {
   if (!state) return;
   const r = $("video").getBoundingClientRect();
@@ -309,22 +324,25 @@ new ResizeObserver(() => { if (state) drawOverlay($("overlay"), state, track); }
 document.querySelectorAll("[data-cmd]").forEach((button) => {
   button.onclick = () => command(button.dataset.cmd);
 });
-$("size-next").onclick = () => command("next", { w: $("rect-w").value, d: $("rect-d").value });
 $("sphero-connect").onclick = () => command("sphero_connect", { toy: $("sphero-name").value });
+// Vibrates the controller now, with no trial, and says in the log whether it worked.
+$("test-rumble").onclick = async () => {
+  const result = await rumble(firstPad(navigator.getGamepads()), state.study.rumble);
+  addLog({ time: new Date().toLocaleTimeString(), level: result.ok ? "info" : "warn", text: result.ok ? "Test vibration: played" : `Test vibration didn't play: ${result.note}` });
+};
 $("trial-start").onclick = () => command("trial_start", { participant: $("participant").value, condition: $("condition").value });
-document.addEventListener("pointerdown", startAudio);
-document.addEventListener("keydown", startAudio);
 
 document.onkeydown = (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return; // leave browser shortcuts alone
   if (event.target.matches("input, textarea, select")) {
-    if (event.key === "Enter" && event.target.id.startsWith("rect-")) $("size-next").click();
     if (event.key === "Enter" && event.target.id === "sphero-name") $("sphero-connect").click();
     return;
   }
   const name = KEYS[event.key.toLowerCase()];
   if (name) {
     event.preventDefault();
+    // a held key repeats ~30 times a second; each tilt is a 0.3 s head move, so repeats make the head judder
+    if (event.repeat && (name === "tilt_up" || name === "tilt_down")) return;
     command(name);
   }
 };

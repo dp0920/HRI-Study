@@ -1,12 +1,14 @@
 """Where the Sphero is on the floor, from the camera.
 
-Same method as the team's SpheroDetector (src/reachy/camera.py): Hough circles on a smaller grey
-copy of the frame. The difference is the size it looks for: the floor calibration says how big a
-73 mm ball looks anywhere in the maze (bigger near the camera, smaller far away), so only circles
-of about that size count. A fixed size range misses the Sphero in the far half of the maze.
+The Sphero's LED is switched to a bright, saturated colour (config.TRACK_LED_RGB) when it connects,
+and the tracker looks for that colour as the camera sees it (config.TRACK_HUE: this camera shows the
+BOLT's magenta as violet). A chrome ball on grey carpet has almost no edge for a circle
+detector to find (it picked carpet texture instead), but nothing else in the picture is this colour.
 
-The bottom of the ball (where it touches the floor) is then turned into floor millimetres, the
-same coordinates as the maze. The ball's centre would land too far away: it is 36 mm up.
+The LED is inside the ball, about at its centre. The ball's size on screen is not measured: the
+floor calibration says how big a 73 mm ball looks at that spot (ball_radius_px), and the bottom of
+the ball, where it touches the floor, is turned into floor millimetres, the same coordinates as the
+maze. The ball's centre would land too far away: it is 36 mm up.
 """
 import math
 
@@ -15,8 +17,10 @@ import numpy as np
 
 from . import config
 
-WORK_HEIGHT = 480            # detect on a copy this many pixels high (full frames are slow)
-SIZE_SLACK = (0.7, 1.4)      # accept radii this far below / above the expected range
+WORK_HEIGHT = 480            # look for the LED on a copy this many pixels high (full frames are slow)
+MIN_SATURATION = 60          # the LED glows saturated even where its centre is blown out to white
+MIN_VALUE = 120
+MIN_BLOB_PX = 6             # smallest blob (in pixels of the work copy) that counts as the LED
 
 
 def ball_radius_px(floor, point_mm):
@@ -26,30 +30,26 @@ def ball_radius_px(floor, point_mm):
     return math.hypot(ex - cx, ey - cy)
 
 
-def radius_range(floor, layout):
-    """(smallest, largest) radius the Sphero can have in pixels anywhere on the maze."""
-    x0, y0 = layout.origin
-    w, d = layout.cols * layout.cell_mm, layout.rows * layout.cell_mm
-    radii = [ball_radius_px(floor, p) for p in ((x0, y0), (x0 + w, y0), (x0, y0 + d), (x0 + w, y0 + d))]
-    return min(radii) * SIZE_SLACK[0], max(radii) * SIZE_SLACK[1]
-
-
-def find_ball(frame, r_min, r_max, near=None):
-    """Circles of radius r_min..r_max px -> (x, y, r) in frame pixels, or None. With `near` (the
-    last position), the candidate closest to it wins; otherwise the strongest."""
+def find_led(frame, near=None):
+    """The LED's blob in a BGR frame -> (x, y) in frame pixels, or None. With several blobs, the one
+    closest to `near` (the last position) wins; otherwise the biggest."""
     k = min(1.0, WORK_HEIGHT / frame.shape[0])
     small = cv2.resize(frame, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else frame
-    gray = cv2.medianBlur(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), 5)
-    lo = max(2, int(r_min * k))
-    circles = cv2.HoughCircles(gray, cv2.HOUGH_GRADIENT, dp=1.2, minDist=max(8, 2 * lo),
-                               param1=100, param2=20, minRadius=lo, maxRadius=max(lo + 1, math.ceil(r_max * k)))
-    if circles is None:
+    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    lo, hi = config.TRACK_HUE
+    mask = ((hsv[:, :, 0] >= lo) & (hsv[:, :, 0] <= hi) & (hsv[:, :, 1] >= MIN_SATURATION)
+            & (hsv[:, :, 2] >= MIN_VALUE)).astype(np.uint8)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))   # join a glow ring around a white core
+    count, _, stats, centres = cv2.connectedComponentsWithStats(mask)
+    blobs = [(centres[i], stats[i, cv2.CC_STAT_AREA]) for i in range(1, count)
+             if stats[i, cv2.CC_STAT_AREA] >= MIN_BLOB_PX]
+    if not blobs:
         return None
-    found = circles[0][:5] / k                       # the 5 strongest, back in frame pixels
     if near is not None:
-        found = found[np.argsort(np.hypot(found[:, 0] - near[0], found[:, 1] - near[1]))]
-    x, y, r = found[0]
-    return float(x), float(y), float(r)
+        centre, _ = min(blobs, key=lambda b: math.hypot(b[0][0] / k - near[0], b[0][1] / k - near[1]))
+    else:
+        centre, _ = max(blobs, key=lambda b: b[1])
+    return float(centre[0] / k), float(centre[1] / k)
 
 
 class SpheroTracker:
@@ -61,14 +61,16 @@ class SpheroTracker:
 
     def locate(self, floor, layout):
         """One detection on the newest frame -> {"px": [x, y, r], "mm": [x, y]}, or None if the
-        Sphero isn't found or there is no calibrated floor and maze yet."""
+        Sphero's light isn't seen or there is no calibrated floor and maze yet. r is the ball's
+        expected radius at that spot, for drawing the ring."""
         if floor is None or layout is None:
             return None
-        found = find_ball(self.frames.get_frame(), *radius_range(floor, layout), near=self.px)
+        found = find_led(self.frames.get_frame(), near=self.px)
         if found is None:
             return None
-        x, y, r = found
+        x, y = found
         self.px = (x, y)
+        r = ball_radius_px(floor, floor.to_ground((x, y)))
         gx, gy = (float(v) for v in floor.to_ground((x, y + r)))
         if self.mm is None:
             self.mm = (gx, gy)

@@ -64,7 +64,11 @@ class SpheroBolt:
             return None
 
     def set_led(self, color):
-        self._droid.set_main_led(color)
+        """Light the whole 8x8 LED matrix, by sending the BOLT's fill command directly. The library's own
+        set_main_led does nothing visible on a BOLT, and its set_matrix_fill refuses ("not supported",
+        a wrong check in this Python version) even though the BOLT has the command."""
+        toy = self._droid._SpheroEduAPI__toy              # the underlying toy, as for the battery
+        toy.draw_compressed_frame_player_fill(0, 0, 7, 7, color.r, color.g, color.b)
 
     def roll(self, heading, speed, duration):
         self._droid.roll(heading, speed, duration)
