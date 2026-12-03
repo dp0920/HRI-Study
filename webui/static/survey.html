@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Survey</title>
+  <link rel="icon" href="/static/sphero.svg">
+  <link rel="stylesheet" href="/static/survey.css">
+</head>
+
+<body>
+  <main>
+    <header>
+      <h1 id="title">Loading…</h1>
+      <p id="meta"></p>
+    </header>
+    <p id="problem" hidden></p>
+    <form id="form" novalidate hidden>
+      <p id="intro"></p>
+      <div id="questions"></div>
+      <p id="form-error" role="alert" hidden></p>
+      <button type="submit" id="submit">Submit</button>
+    </form>
+    <section id="thanks" hidden>
+      <h1>Thank you!</h1>
+      <p id="thanks-text">Your answers are saved. Please hand the laptop back to the researcher.</p>
+    </section>
+  </main>
+  <script type="module" src="/static/survey.js"></script>
+</body>
+
+</html>

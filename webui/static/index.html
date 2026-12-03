@@ -125,6 +125,28 @@
         <p class="hint">Click the page once so the beep can play. Keep this tab in front: the Sphero stops if it is hidden.</p>
       </section>
 
+      <section id="session" hidden>
+        <h2>Session &amp; surveys <span id="sheet-status" class="pill"></span></h2>
+        <div class="row">
+          <label>Order <select id="order"></select></label>
+          <button id="session-start" class="primary">Start session</button>
+        </div>
+        <p class="hint" id="session-hint">Type the participant ID in the Study panel, pick the next order, then start.</p>
+        <div id="session-body" hidden>
+          <div class="row" id="study-k-row">
+            <span class="hint" id="study-k-text"></span>
+            <button data-cmd="study_k">Use study cell size</button>
+          </div>
+          <div class="row"><button class="survey-btn" data-part="A">Part A: before starting</button></div>
+          <table id="plan">
+            <thead><tr><th>Round</th><th>Feedback</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p id="read-aloud" class="hint" hidden></p>
+          <div class="row"><button class="survey-btn" data-part="C">Part C: after all rounds</button></div>
+        </div>
+      </section>
+
       <section id="controls">
         <h2>Controls</h2>
         <div id="buttons">

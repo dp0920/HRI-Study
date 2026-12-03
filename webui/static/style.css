@@ -366,3 +366,66 @@ button:disabled {
   background: #dff1ff;
   color: #0b5394;
 }
+
+/* ---- session & surveys ---- */
+#plan {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+#plan th {
+  text-align: left;
+  color: #666;
+  font-weight: normal;
+}
+
+#plan td {
+  padding: 4px 4px 4px 0;
+  border-top: 1px solid #eee;
+  vertical-align: middle;
+}
+
+#plan td:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+#plan tr.current td:first-child {
+  font-weight: bold;
+}
+
+#plan button,
+.survey-btn {
+  font-size: 12px;
+}
+
+button.submitted::after {
+  content: " ✓";
+  color: #2e6b22;
+}
+
+#read-aloud {
+  padding: 6px 8px;
+  border-left: 3px solid #d6a800;
+  background: #fffbe0;
+  color: #111;
+}
+
+#order {
+  flex: 1;
+  min-width: 0;
+}
+
+.pill.sheet-ok {
+  background: #e3f6dd;
+  color: #2e6b22;
+}
+
+.pill.sheet-wait {
+  background: #fff8c4;
+  color: #7a6400;
+}

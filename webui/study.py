@@ -81,12 +81,13 @@ class Study:
         self.last_warn = self.last_pos = None
         self.signal_id = 0
         self.trial_log = None
+        self.last_trial = None                  # summary of the last finished trial, for the round log
         self._antennas_busy = False
 
     # ---- what the page sees ----
     def to_dict(self):
         return {"participant": self.participant, "condition": self.condition,
-                "conditions": list(config.CONDITIONS)} | self.trial_dict()
+                "conditions": list(config.CONDITIONS), "last_trial": self.last_trial} | self.trial_dict()
 
     def trial_dict(self):
         left = None
@@ -291,6 +292,9 @@ class Study:
 
     def _finish(self, reason):
         self._row("trial_end", note=f"{reason}; {self.warnings} warnings, {self.bumps} bumps")
+        self.last_trial = {"participant": self.participant, "trial": self.trial, "condition": self.condition,
+                           "seconds": round(self.clock() - self.t0, 1), "bumps": self.bumps,
+                           "warnings": self.warnings, "reason": reason}
         self.running = False
         self.speed = 0
         self.sphero.drive(None, 0)
