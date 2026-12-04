@@ -90,11 +90,11 @@ function renderSetup(s) {
 
   const cm = s.maze ? (s.maze.cell_mm / 10).toFixed(1) : null;
   $("check-text").textContent = s.maze
-    ? `Maze ${s.maze.id}: ${s.maze.cols} × ${s.maze.rows}, cells ${cm} cm, lying just beyond the marker. It should look like it lies flat on the floor. Before each trial, put the Sphero on the entrance: the gap in the far wall.`
+    ? `Maze ${s.maze.id}: ${s.maze.cols} × ${s.maze.rows}, cells ${cm} cm, lying just beyond the marker. It should look like it lies flat on the floor. Put the Sphero on the gap in the far wall for the first trial; after that, each trial starts where the last one finished (trials alternate direction).`
     : `Maze ${s.bank.id} doesn't fit in view beyond the marker. Move the marker nearer the camera, or aim the camera so more floor is in view, then detect again.`;
   $("accept").disabled = !s.maze;
   $("done-text").textContent = s.maze
-    ? `Ready: maze ${s.maze.id}, ${s.maze.cols} × ${s.maze.rows}, cells ${cm} cm. Put the Sphero on the entrance (far-left of the far wall) before each trial.`
+    ? `Ready: maze ${s.maze.id}, ${s.maze.cols} × ${s.maze.rows}, cells ${cm} cm. Each trial runs from the gap the Sphero is at to the other one (far-left or near-right), so it starts the next trial where the last one ended.`
     : "The maze doesn't fit. Clear the floor end or move the marker nearer the camera.";
   $("clear-end").hidden = !s.floor_end;
 }
@@ -153,7 +153,8 @@ function renderTimer(t) {
 
 function renderTrial(t) {
   renderTimer(t);
-  $("trial-status").textContent = t.running ? `trial ${t.trial} · maze ${t.maze} · ${t.seconds_left} s left`
+  const goal = t.goal === "far" ? "to far-left" : "to near-right";
+  $("trial-status").textContent = t.running ? `trial ${t.trial} · maze ${t.maze} · ${goal} · ${t.seconds_left} s left`
     : t.trial ? `trial ${t.trial} done` : "no trial";
   $("trial-status").className = `pill ${t.running ? "running" : ""}`;
   $("trial-start").disabled = t.running;

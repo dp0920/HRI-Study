@@ -4,6 +4,7 @@ import time
 from spherov2 import scanner
 from spherov2.commands.power import Power
 from spherov2.sphero_edu import SpheroEduAPI
+from spherov2.utils import ToyUtil
 
 
 class SpheroBolt:
@@ -75,7 +76,16 @@ class SpheroBolt:
 
     def drive(self, heading, speed):
         """Keep rolling at this heading and speed until the next call (for the game controller).
-        heading None keeps the current heading; speed 0 stops."""
+        heading None keeps the current heading; speed 0 stops.
+        One Bluetooth message per call: set_heading and set_speed would each send a roll command and wait
+        for its answer, which doubled the delay before the Sphero reacted (and so how far it overshot)."""
+        api = self._droid
         if heading is not None:
-            self._droid.set_heading(int(heading))
-        self._droid.set_speed(int(speed))
+            api._SpheroEduAPI__heading = int(heading) % 360
+        speed = max(-255, min(255, int(speed)))
+        api._SpheroEduAPI__speed = speed
+        toy = api._SpheroEduAPI__toy
+        if speed == 0:
+            ToyUtil.roll_stop(toy, api._SpheroEduAPI__heading, False)    # the Sphero's own stop: it brakes
+        else:
+            ToyUtil.roll_start(toy, api._SpheroEduAPI__heading, speed)

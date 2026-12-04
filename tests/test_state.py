@@ -79,7 +79,7 @@ def test_four_corners_draw_the_fixed_maze_in_perspective(app):
     assert (m["cols"], m["rows"], m["id"]) == (bank.cols, bank.rows, bank.id)
     assert m["cell_mm"] == bank.cell_mm == config.STUDY_CELL_IN_SPHEROS * config.SPHERO_MM
     assert m["walls"] == {"h": bank.maze().h, "v": bank.maze().v}          # exactly the bank's walls
-    assert "Maze 1" in app.prompt and "put the Sphero on the entrance" in app.prompt
+    assert "Maze 1" in app.prompt and "put the Sphero on the gap in the far wall" in app.prompt
     # walls are in frame pixels, on screen, near walls drawn thicker than far ones
     assert all(0 <= x <= FRAME[0] and 0 <= y <= FRAME[1]
                for x1, y1, x2, y2, _ in m["segments"] for x, y in ((x1, y1), (x2, y2)))

@@ -66,6 +66,15 @@ class SpheroService:
             self._drive_pending = True
         self._jobs.put(self._drive)
 
+    def correct_aim(self, error_deg):
+        """The camera saw the Sphero roll error_deg clockwise of the heading it was sent: turn the aim back
+        by that much, and send the current command again with the new aim."""
+        self.aim_offset = round(self.aim_offset - error_deg) % 360
+        with self._drive_lock:
+            self._sent = None
+            target = self._drive_target
+        self.drive(*target)
+
     def close(self, timeout=8.0):
         """Stop the Sphero and drop the Bluetooth link, and wait for it (up to timeout seconds).
         Call this before the program exits: a Bluetooth notification that arrives while Python is

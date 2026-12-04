@@ -270,15 +270,16 @@ The page prompts you through three steps. The reference is always an ArUco marke
 2. **Corners**: click **Detect marker**: the camera finds the corners itself. (Or click the corners by
    hand: near-left, near-right, far-right, far-left.)
 3. **Check**: the study's maze is drawn on the floor just beyond the marker. Check that it lies flat and
-   that its cells look about 2.5 Spheros wide, then click **Looks right**. Before each trial, put the
+   that its cells look about 3.5 Spheros wide (`STUDY_CELL_IN_SPHEROS`), then click **Looks right**. Before each trial, put the
    Sphero on the entrance (the gap in the far wall, far-left).
 
 **The study's mazes are fixed.** Every participant gets exactly the same walls, the same size and the same
 place relative to the marker: the maze is centred on the marker, its near edge 80 mm (`MAZE_GAP_MM`) past
 the marker's far edge, so nothing about it depends on where the Sphero was or how the camera was aimed.
 The only thing the marker supplies is the scale in mm. There are 3 mazes in `webui/maze_bank_data.py`,
-one per warning condition (6 x 6 cells; entrance far-left, exit near-right; cells 2.5 Spheros = 182.5 mm,
-so 55 mm of clearance either side of the 73 mm Sphero). They were generated, not drawn by hand, to be the
+one per warning condition (6 x 6 cells; entrance far-left, exit near-right; cells `STUDY_CELL_IN_SPHEROS` = 3.5 Spheros = 255.5 mm,
+so about 83 mm free either side of the 73 mm Sphero; the maze is 1.5 m square. They were generated at 2.5, and
+only the scale changed). They were generated, not drawn by hand, to be the
 same difficulty (every metric below is equal across all 3) yet different layouts (no two share more than
 75% of their passages, over every rotation and flip that keeps entrance and exit):
 
@@ -328,7 +329,7 @@ again, `p` screenshot (`screenshots/maze_<date>_<time>.png`), `f` raw frame
 
 The web UI drives the Sphero with a game controller (built for the PS5 controller), warns the
 participant when a wall hit is predicted, and logs every trial. Code: `webui/drive.py`,
-`webui/tracker.py`, `webui/cbf.py`, `webui/study.py`, `webui/static/gamepad.js`.
+`webui/tracker.py`, `webui/walls.py`, `webui/study.py`, `webui/static/gamepad.js`.
 
 **Running a trial**
 
@@ -360,27 +361,34 @@ participant when a wall hit is predicted, and logs every trial. Code: `webui/dri
   cover the Sphero, and keep other magenta things out of the picture. If the ring is missing, check
   that the Sphero is connected (its light is magenta), and change `TRACK_LED_RGB` to a colour nothing
   else in the room has.
-- **Wall prediction (CBF).** For each wall, h = distance - (Sphero radius + half the drawn wall + 15 mm).
-  A stick command that breaks dh/dt >= -alpha * h for some wall (alpha = 1.5/s) is a predicted wall
-  hit: roughly, the Sphero would reach that wall within two thirds of a second. Once it is already inside a wall's margin (nudged in, or tracked there), the only
-  rule is that it must not go further in, so it can always back out or slide along the wall.
-- **Backing out of a wall**, in every condition: while the tracked Sphero overlaps a drawn wall it only
-  moves for a stick pointing away from that wall (within `ESCAPE_CONE_DEG`, 60 degrees, of straight
-  out; at a corner, out of the corner); any other stick position stops it. So the only way out is back
-  the way it came. As soon as it is clear of the wall the normal rules return. Logged as
-  `in a wall: only away from it` on the stick rows.
-- **Slowing**, in every condition (baseline too): while the stick's command is a predicted wall hit, the
-  Sphero is sent only `HIT_SPEED_FACTOR` (0.3) of the speed, with the same heading. At that factor it
-  nearly stops, because the Sphero barely moves below speed ~40. Set it to 0 to stop outright, or to 1 to
-  turn the slowing off. It needs the camera to see the Sphero: with no tracking, nothing is slowed. A
-  command is only ever slowed, never turned. The stick's own speed is what is judged and logged.
+- **Walls** (`webui/walls.py`), in every condition (baseline too). One rule: the Sphero may move toward
+  a wall only as fast as it can still stop before it, speed toward the wall <= room / `WALL_REACTION_S`
+  (0.7 s). Room is measured from where it **will be** in 0.7 s (its position plus its measured velocity
+  times 0.7 s) to a line `WALL_MARGIN_MM` (25 mm) short of touching the wall. Speed along the wall is
+  never limited. So straight at a wall it slows to a stop, at an angle it slides along the wall, round a
+  wall's end it curves, and into a corner it stops. Each wall remembers which side the Sphero belongs on,
+  so if it overshoots a wall's line it can still only slide or back out, never go on through. The 0.7 s
+  covers the camera and Bluetooth delay and the braking: measured, it went 150-215 mm after a stop from
+  full speed. Applied when the stick arrives and again on every camera fix; with no tracking, nothing is
+  changed. The stick's own command is what is logged in `heading`/`speed`. A slide (along a wall, round
+  its end) is sent at no less than `SLIDE_MIN_SPEED` (25), since the Sphero barely moves below that; if the
+  safe slide would be slower, it slides purely sideways round the obstacle instead of crawling.
+- **Aim tracking** (`AIM_TRACK`): the Sphero's own heading drifts, and an aim that is off makes the stick
+  and the wall rules push it the wrong way (it gets stuck at walls, or crosses them). While it drives
+  on one heading, the camera's view of where it actually rolls is compared with that heading, and half
+  the difference is corrected (`AIM_TRACK_GAIN`). Corrections over 25 degrees are shown in the log.
+  "Aim Sphero" at setup is still needed for a good start.
 - **Warnings**, at most one per 0.75 s: haptic = controller vibration (250 ms), visual = one +/-20 degree
   antenna swing (Reachy backend only), baseline = none.
 - **Log**: `logs/<participant>.csv`, one row per event: `trial_start`, `stick` (the controller's left
-  stick, `stick_x`/`stick_y`, about 10 a second; the note says `slowed to N` when the speed was cut),
-  `pos` (5 times a second), `predicted_hit` (a wall hit was predicted: the warning goes out),
+  stick, `stick_x`/`stick_y`, about 10 a second; the note says `wall: sent heading H, speed N` when the wall rule changed the command),
+  `pos` (5 times a second), `predicted_hit` (the wall rule had to change the command: the warning goes out),
   `signal_result` (did the vibration play), `bump` (the tracked Sphero touched a wall), `trial_end`
-  (exit, timeout or ended). Every row also has the participant, trial, condition and maze.
+  (exit, timeout or ended; the exit counts only once the Sphero has been inside the maze during that
+  trial). **Trials alternate direction:** each starts at whichever gap the Sphero is nearer (far-left or
+  near-right) and finishes at the other, so after one ends at the exit the next starts right there, with
+  no carrying back. The route is in the `trial_start` note (`far-left to near-right` or the reverse). Every row also has the
+  participant, trial, condition and maze.
 
 Settings are in `webui/config.py`. Measure `MM_PER_S_PER_SPEED` on your floor first (full stick for
 1 s, distance in mm / `DRIVE_MAX_SPEED`): it sets how early the warnings come.

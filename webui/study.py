@@ -1,24 +1,28 @@
 """The study: trials, the three warning conditions, and the CSV log (one file per participant).
 
 A loop runs TRACK_FPS times a second. Each tick it finds the Sphero (tracker.py), checks the
-current stick command against the maze walls (cbf.py) and, during a trial, logs what happened.
-A predicted wall hit gives the trial's warning:
+current stick command against the maze walls (walls.py) and, during a trial, logs what happened.
+When the wall rule has to change the stick's command (a predicted wall hit), the trial's warning goes out:
 
     haptic    the page vibrates the controller   page message {"type": "signal", "kind": "haptic"}
     visual    the Reachy swings its antennas     head.wiggle_antennas() (Reachy backend only)
     baseline  nothing
 
-The stick's heading always reaches the Sphero. Its speed does too, except, in every condition (baseline
-included): while the CBF predicts a wall hit only HIT_SPEED_FACTOR of it is sent, and while the Sphero
-overlaps a wall it only moves for a stick pointing away from that wall (it can only back out). The
+The stick's command reaches the Sphero unchanged, except, in every condition (baseline included), near
+a wall: it may only approach a wall as fast as it can still stop before it (straight at a wall it slows
+to a stop; at an angle it slides along it; it can never be pushed through). This is applied when the
+page sends the stick and again on every camera fix. While it drives, the aim is also corrected from the
+way the camera sees it roll (config.AIM_TRACK). The
 page answers each haptic signal with "signal_result" (did it vibrate?), which is logged too.
 
 Log events (logs/<participant>.csv): trial_start, stick (the controller's left stick, as the page
 sends it, about 10 a second), pos (the Sphero's position, POS_LOG_HZ a second), predicted_hit (the
 system expects a wall hit; the warning goes out), signal_result, bump (the tracked Sphero touched a
-wall), trial_end (note: exit, timeout or ended by the experimenter).
+wall), trial_end (note: exit, timeout or ended by the experimenter). h_mm: mm between the Sphero and the
+nearest drawn wall (negative while overlapping).
 """
 import csv
+import math
 import random
 import re
 import threading
@@ -27,8 +31,8 @@ from datetime import datetime
 from pathlib import Path
 
 from . import config
-from .cbf import WallBarrier
-from .drive import floor_velocity, stick_to_drive
+from .drive import stick_to_drive
+from .walls import Walls
 
 
 def plan(participant, maze_ids):
@@ -44,6 +48,8 @@ def plan(participant, maze_ids):
     conditions.insert(0, config.FIRST_CONDITION)
     return list(zip(conditions, mazes))
 
+
+GOAL_ROUTES = {"near": "far-left to near-right", "far": "near-right to far-left"}
 
 FIELDS = ["wall_time", "t", "participant", "trial", "condition", "maze", "event",
           "x_mm", "y_mm", "h_mm", "heading", "speed", "stick_x", "stick_y", "note"]
@@ -94,9 +100,11 @@ class Study:
         self._lock = threading.Lock()
         # the controller
         self.heading, self.speed, self.stick_t = 0, 0, None
+        self.sent_heading, self.sent_speed = None, 0     # what the Sphero was last sent (after the wall rules)
+        self._aim_run = None                             # the heading being checked against the camera
         # the Sphero's position
         self.fix = self.fix_t = None
-        self._barrier = self._barrier_for = None
+        self._walls = self._walls_for = None
         # trials
         self.participant, self.condition, self.trial = "", config.CONDITIONS[0], 0
         self.maze_id = 0                        # the bank maze of the current trial
@@ -104,6 +112,8 @@ class Study:
         self.warnings = self.bumps = 0
         self.violating = self.touching = False
         self.last_warn = self.last_pos = None
+        self.entered = False
+        self.goal = "near"                      # the gap this trial finishes at: "near" (near-right) or "far" (far-left)
         self.signal_id = 0
         self.trial_log = None
         self.last_trial = None                  # summary of the last finished trial, for the round log
@@ -120,7 +130,7 @@ class Study:
         if self.running:
             left = max(0, round(config.TRIAL_SECONDS - (self.clock() - self.t0)))
         return {"trial": self.trial, "maze": self.maze_id, "running": self.running, "seconds_left": left,
-                "warnings": self.warnings, "bumps": self.bumps}
+                "warnings": self.warnings, "bumps": self.bumps, "goal": self.goal}
 
     # ---- commands from the page ----
     def handle(self, name, msg):
@@ -143,17 +153,18 @@ class Study:
         return None if self.fix is None else self.fix["mm"]
 
     def drive(self, x, y):
-        """The stick, sent to the Sphero (slowed if it would hit a wall). During a trial every stick
-        position is logged too, with the speed actually sent when that is less than the stick's."""
+        """The stick, sent to the Sphero (changed by the wall rule near a wall). During a trial every stick
+        position is logged too, with what was actually sent when the wall rule changed it."""
         heading, speed = stick_to_drive(x, y)
         if heading is not None:
             self.heading = heading
         self.speed = speed
         self.stick_t = self.clock()
-        barrier, sent, note = self._current_barrier(), speed, ""
-        if barrier is not None and self.position() is not None:
-            sent, note = barrier.limit(self.position(), heading, speed)
-        self.sphero.drive(heading, sent)
+        walls, sent_heading, sent, note = self._current_walls(), heading, speed, ""
+        if walls is not None:
+            sent_heading, sent, limited = walls.command(self.heading if heading is None else heading, speed)
+            note = f"wall: sent heading {sent_heading}, speed {sent}" if limited else ""
+        self._send(sent_heading, sent)
         with self._lock:
             if self.running:
                 self._row("stick", stick=(x, y), note=note)
@@ -193,14 +204,22 @@ class Study:
             self.warnings = self.bumps = 0
             self.violating = self.touching = False
             self.last_warn = self.last_pos = None
+            self.entered = False                # reaching the exit counts only after being inside the maze
+            self.goal = self._choose_goal()
             lay = self.state.layout
             self.maze_id = self.state.maze.maze_id
-            self._row("trial_start", note=f"maze {self.maze_id}: {lay.cols}x{lay.rows}, cell {lay.cell_mm:.1f} mm")
-        self.log.emit(f"Trial {self.trial} started: {participant}, {condition}, maze {self.maze_id}")
+            route = GOAL_ROUTES[self.goal]
+            self._row("trial_start", note=f"maze {self.maze_id}: {lay.cols}x{lay.rows}, cell {lay.cell_mm:.1f} mm, "
+                                          f"near-left corner at ({lay.origin[0]:.1f}, {lay.origin[1]:.1f}) mm, {route}")
+        self.log.emit(f"Trial {self.trial} started: {participant}, {condition}, maze {self.maze_id}, {route}")
         if self.sphero.bolt is None:
             self.log.emit("The Sphero isn't connected", "warn")
         if self.fix is None:
             self.log.emit("The camera can't see the Sphero right now", "warn")
+        elif self._gap_distance(self.fix["mm"], self._start_gap()) > self.state.layout.cell_mm:
+            self.log.emit(f"The Sphero isn't at the start: put it on the {self._start_gap()}-side gap "
+                          f"({GOAL_ROUTES[self.goal]}; the trial ends at the other gap only after it has been "
+                          "inside the maze)", "warn")
 
     def end_trial(self, reason):
         with self._lock:
@@ -241,17 +260,23 @@ class Study:
         elif self.fix is not None and now - self.fix_t > config.TRACK_LOST_S:
             self.fix = None
             self.tracker.forget()
+            if self._walls is not None:
+                self._walls.forget()
 
-        h, violating, ended = None, False, False
-        barrier = self._current_barrier()
-        if self.fix is not None and barrier is not None:
+        gap, limited, ended = None, False, False
+        walls = self._current_walls()
+        if self.fix is not None and walls is not None:
             p = self.fix["mm"]
-            h, violating = barrier.check(p, floor_velocity(self.heading, self.speed))
-            violating = violating and self.speed > 0      # stopped: nothing is about to hit
-            gap = barrier.gap(p)
+            if fix is not None:
+                walls.see(p, now)
+                self._track_aim(now, p)
+            if self.speed > 0:                            # it moved since the last stick message: apply the rule again
+                sent_heading, sent, limited = walls.command(self.heading, self.speed)
+                self._send(sent_heading, sent)
+            gap = walls.gap()
             with self._lock:
                 if self.running:
-                    ended = self._trial_tick(now, p, h, violating, gap)
+                    ended = self._trial_tick(now, p, gap, limited)
 
         with self._lock:
             if self.running and now - self.t0 >= config.TRIAL_SECONDS:
@@ -259,35 +284,70 @@ class Study:
                 ended = True
         if ended:
             self.on_change()
-        self.send({"type": "track", "sphero": self.fix, "h": None if h is None else round(h, 1),
-                   "warn": violating, "study": self.trial_dict()})
+        self.send({"type": "track", "sphero": self.fix, "h": None if gap is None else round(gap, 1),
+                   "warn": limited, "study": self.trial_dict()})
+
+    def _send(self, heading, speed):
+        if heading is not None:
+            self.sent_heading = heading
+        self.sent_speed = speed
+        self.sphero.drive(heading, speed)
+
+    def _track_aim(self, now, p):
+        """Keep the aim right while driving (config.AIM_TRACK). The Sphero's own heading drifts, and an aim
+        that is off makes the stick, and the wall rules, push it the wrong way. While one heading is sent at
+        a speed it rolls at, compare it with the way the camera sees it roll, and correct part of the error."""
+        if not config.AIM_TRACK or self.sent_speed < config.DRIVE_MIN_SPEED or self.sent_heading is None:
+            self._aim_run = None
+            return
+        run = self._aim_run
+        if run is None or abs((self.sent_heading - run["heading"] + 180) % 360 - 180) > 10:
+            self._aim_run = {"heading": self.sent_heading, "t": now + config.AIM_TRACK_SETTLE_S, "p": None}
+            return
+        if now < run["t"]:
+            return
+        if run["p"] is None or now - run["t"] > config.AIM_TRACK_MAX_S:
+            run["t"], run["p"] = now, p
+            return
+        dx, dy = p[0] - run["p"][0], p[1] - run["p"][1]
+        if math.hypot(dx, dy) < config.AIM_TRACK_MM:
+            return
+        error = (math.degrees(math.atan2(dx, dy)) - run["heading"] + 180) % 360 - 180
+        run["t"], run["p"] = now, p
+        self.sphero.correct_aim(error * config.AIM_TRACK_GAIN)
+        if abs(error) > 25:
+            self.log.emit(f"The Sphero rolled {error:+.0f}° off its heading: aim corrected", "warn")
 
     def _watchdog(self, now):
         """Stop the Sphero if the page stopped sending the stick (closed tab, controller unplugged)."""
         if self.speed > 0 and self.stick_t is not None and now - self.stick_t > config.DRIVE_TIMEOUT_S:
             self.speed = 0
-            self.sphero.drive(None, 0)
+            self._send(None, 0)
             self.log.emit("No stick input from the page: Sphero stopped", "warn")
 
-    def _current_barrier(self):
+    def _current_walls(self):
         maze, layout = self.state.maze, self.state.layout
         if maze is None or layout is None or (maze.cols, maze.rows) != (layout.cols, layout.rows):
             return None
-        if self._barrier_for is None or self._barrier_for[0] is not maze or self._barrier_for[1] is not layout:
-            self._barrier, self._barrier_for = WallBarrier.for_maze(maze, layout), (maze, layout)
-        return self._barrier
+        if self._walls_for is None or self._walls_for[0] is not maze or self._walls_for[1] is not layout:
+            self._walls, self._walls_for = Walls.for_maze(maze, layout), (maze, layout)
+            if self.position() is not None:
+                self._walls.see(self.position(), self.clock())
+        return self._walls
 
     # ---- during a trial (called with the lock held) ----
-    def _trial_tick(self, now, p, h, violating, gap):
+    def _trial_tick(self, now, p, gap, limited):
         """Log what happened this tick. Returns True if the Sphero just left through the exit.
         gap: mm from the nearest drawn wall. A bump starts when it goes below 0 and ends only once it
-        is back above BUMP_RELEASE_MM, so tracking jitter at the wall's edge isn't counted twice."""
-        if violating and not self.violating and (
+        is back above BUMP_RELEASE_MM, so tracking jitter at the wall's edge isn't counted twice.
+        limited: the wall rule changed the stick's command (a predicted hit: the warning goes out)."""
+        h = gap
+        if limited and not self.violating and (
                 self.last_warn is None or now - self.last_warn >= config.WARN_REFRACTORY_S):
             self.last_warn = now
             self.warnings += 1
             self._row("predicted_hit", p, h, self._give_signal())
-        self.violating = violating
+        self.violating = limited
         touching = gap < (config.BUMP_RELEASE_MM if self.touching else 0)
         if touching and not self.touching:
             self.bumps += 1
@@ -296,7 +356,9 @@ class Study:
         if self.last_pos is None or now - self.last_pos >= 1 / config.POS_LOG_HZ:
             self.last_pos = now
             self._row("pos", p, h)
-        if self._at_exit(p):
+        if not self.entered and self._in_maze(p):
+            self.entered = True
+        if self.entered and self._at_exit(p):
             self._finish("exit")
             return True
         return False
@@ -329,21 +391,60 @@ class Study:
         finally:
             self._antennas_busy = False
 
-    def _at_exit(self, p):
-        """True once the Sphero's centre is past the maze's near edge, in the exit cell's column."""
+    def _gap_centre(self, gap):
+        """Floor mm of the far gap (far-left, the maze's entrance) or the near gap (near-right, its exit)."""
+        lay, maze = self.state.layout, self.state.maze
+        x0, y0 = lay.origin
+        if gap == "far":
+            return (x0 + (maze.entrance_col + 0.5) * lay.cell_mm, y0 + lay.rows * lay.cell_mm)
+        return (x0 + (maze.exit_col + 0.5) * lay.cell_mm, y0)
+
+    def _gap_distance(self, p, gap):
+        c = self._gap_centre(gap)
+        return math.hypot(p[0] - c[0], p[1] - c[1])
+
+    def _start_gap(self):
+        return "far" if self.goal == "near" else "near"
+
+    def _choose_goal(self):
+        """Trials alternate direction, so the Sphero can start the next trial where the last one left it:
+        the trial starts at whichever gap the Sphero is nearer, and finishes at the other. If the camera
+        can't see it, the trial starts where the last one finished (or at the far gap for the first)."""
+        p = self.position()
+        if p is not None:
+            return "near" if self._gap_distance(p, "far") <= self._gap_distance(p, "near") else "far"
+        if self.last_trial and self.last_trial.get("reason") == "exit":
+            return "far" if self.last_trial.get("goal") == "near" else "near"
+        return "near"
+
+    def _in_maze(self, p):
+        """True while the Sphero's centre is inside the maze's outline."""
         lay = self.state.layout
         x0, y0 = lay.origin
-        exit_left = x0 + self.state.maze.exit_col * lay.cell_mm
-        return exit_left <= p[0] <= exit_left + lay.cell_mm and p[1] < y0 - config.SPHERO_MM / 2
+        return x0 <= p[0] <= x0 + lay.cols * lay.cell_mm and y0 <= p[1] <= y0 + lay.rows * lay.cell_mm
+
+    def _at_exit(self, p):
+        """True once the Sphero's centre is out through this trial's goal gap: past the maze's near edge in
+        the exit's column, or past its far edge in the entrance's column."""
+        lay, maze = self.state.layout, self.state.maze
+        x0, y0 = lay.origin
+        col = maze.exit_col if self.goal == "near" else maze.entrance_col
+        left = x0 + col * lay.cell_mm
+        if not left <= p[0] <= left + lay.cell_mm:
+            return False
+        if self.goal == "near":
+            return p[1] < y0 - config.SPHERO_MM / 2
+        return p[1] > y0 + lay.rows * lay.cell_mm + config.SPHERO_MM / 2
 
     def _finish(self, reason):
         self._row("trial_end", note=f"{reason}; {self.warnings} warnings, {self.bumps} bumps")
         self.last_trial = {"participant": self.participant, "trial": self.trial, "condition": self.condition,
+                           "goal": self.goal,
                            "seconds": round(self.clock() - self.t0, 1), "bumps": self.bumps,
                            "warnings": self.warnings, "reason": reason}
         self.running = False
         self.speed = 0
-        self.sphero.drive(None, 0)
+        self._send(None, 0)
         self.log.emit(f"Trial {self.trial} over ({reason}): {self.warnings} warnings, {self.bumps} bumps")
 
     def _row(self, event, p=None, h=None, note="", stick=None):

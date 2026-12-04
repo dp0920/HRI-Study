@@ -6,7 +6,7 @@ Steps (phase):
   CHECK    the study's fixed maze is drawn in perspective just beyond the marker; check the scale
   DONE     ready; clicking the video marks where the floor ends (e.g. a wall)
 The marker is always config.MARKER_MM wide. The maze is one of the fixed bank (maze_bank.py): the
-same walls, size and place relative to the marker every time. The Sphero is put on the entrance by hand before each trial.
+same walls, size and place relative to the marker every time. The Sphero is put on the far-left gap for the first trial; trials then alternate direction (see study.py).
 """
 import numpy as np
 from floor import FloorPlane          # src/reachy/floor.py
@@ -246,8 +246,8 @@ class AppState:
                             "camera, or aim the camera so more floor is in view, then recalibrate", "warn")
         else:
             self.set_prompt(f"Maze {item.id} ({item.cols} × {item.rows}, cells {item.cell_mm / 10:.1f} cm) lies just "
-                            "beyond the marker. Does it look right? Before each trial, put the Sphero on the "
-                            "entrance (the gap in the far wall)")
+                            "beyond the marker. Does it look right? For the first trial, put the Sphero on the "
+                            "gap in the far wall; each trial after that starts where the last one finished")
 
     def build_maze(self):
         item = self.current_maze()

@@ -6,7 +6,9 @@ HEAD_X_MM = -3
 
 # maze sizing
 SPHERO_MM = 73                 # BOLT diameter
-STUDY_CELL_IN_SPHEROS = 2.5     # cell width of the study's mazes, in Sphero diameters (see maze_bank.py)
+STUDY_CELL_IN_SPHEROS = 3.5     # cell width of the study's mazes, in Sphero diameters (the walls are fixed, see
+                                # maze_bank.py). 3.5 = 255.5 mm: ~83 mm free either side of the Sphero (2.5 left ~49).
+                                # The whole 6 x 6 maze is 6x this wide and deep: lower it if it doesn't fit in view
 WALL_FRAC = 0.06               # wall thickness as a fraction of the cell width
 MAZE_GAP_MM = 80                # the study's maze lies this far beyond the marker's far edge
 
@@ -35,8 +37,15 @@ AIM_SECONDS = 0.7              # ...for this long, and see which way the camera 
 AIM_SETTLE_S = 0.6             # then wait this long for it to stop and the camera to catch up
 AIM_MIN_MM = 30                # it must have moved at least this far, or the measurement is noise
 DRIVE_TIMEOUT_S = 0.5          # stop the Sphero if the page sends no stick position for this long
-MM_PER_S_PER_SPEED = 5.0       # floor speed (mm/s) per unit of Sphero speed. Measure it on your floor:
-                               # full stick for 1 s, measure the distance in mm, divide by DRIVE_MAX_SPEED
+AIM_TRACK = True               # keep the aim right while driving: compare each heading with the way the camera
+                               # sees the Sphero roll, and turn the aim by part of the difference (see Study)
+AIM_TRACK_MM = 60              # judge a heading once the Sphero has rolled this far on it...
+AIM_TRACK_SETTLE_S = 0.3       # ...counting from this long after the heading changed (it turns first)...
+AIM_TRACK_MAX_S = 1.5          # ...and within this long (slower than that: too little movement to judge)
+AIM_TRACK_GAIN = 0.5           # share of each measured error that is corrected (less: steadier, slower)
+MM_PER_S_PER_SPEED = 7.0       # floor speed (mm/s) per unit of Sphero speed. Measure it on your floor:
+                               # full stick for 1 s, measure the distance in mm, divide by DRIVE_MAX_SPEED.
+                               # The logs showed 250-290 mm/s at full stick (35), so about 7-8
 
 # finding the Sphero in the video; see webui/tracker.py
 TRACK_LED_RGB = (255, 0, 255)  # the Sphero's light while it is tracked: bright magenta. Pick a colour
@@ -47,14 +56,17 @@ TRACK_FPS = 15                 # study loop rate: find the Sphero, check the wal
 TRACK_LOST_S = 0.5             # forget the Sphero's position if it isn't seen for this long
 TRACK_SMOOTHING = 0.5          # 0-1: weight of the newest detection in the smoothed position
 
-# warning-only control barrier function on the maze walls; see webui/cbf.py
-CBF_ALPHA = 1.5                # 1/s: warn when the Sphero would reach a wall in less than about 1/alpha s
-HIT_SPEED_FACTOR = 0.3         # while the stick would run the Sphero into a wall, send this share of its speed:
-                               # 1 = never reduce, 0 = stop. Every condition, baseline included. The Sphero barely moves
-                               # below speed ~40, so with the speeds below, 0.3 is close to stopping
-ESCAPE_CONE_DEG = 60           # while the Sphero overlaps a wall, only stick directions within this many degrees
-                               # of straight away from it move it; any other stick position stops it
-CBF_MARGIN_MM = 15             # clearance kept beyond the Sphero's radius and half the drawn wall
+# keeping the Sphero out of the drawn walls; see webui/walls.py
+WALL_REACTION_S = 0.7          # how far ahead (s) the wall rule looks, and how long it allows to stop: camera and
+                               # Bluetooth delay plus braking. Measured: after a stop from full speed it still went
+                               # 150-215 mm in ~0.8 s. Raise it if it still overshoots walls, lower it if it stops early
+WALL_MARGIN_MM = 15            # where it stops: this far beyond touching (the Sphero's radius plus half the drawn wall).
+                               # Bigger: fewer touches, but narrower passages (255 mm cells leave +/-(84 - this) mm of room)
+VELOCITY_SMOOTHING = 0.5       # 0-1: weight of the newest camera measurement in the Sphero's measured velocity
+SLIDE_MIN_SPEED = 25           # sliding along a wall or round its end is sent at least this fast: measured, the
+                               # Sphero barely moves below ~25 here (6-37 mm/s), so slower slides left it stuck
+WALL_JUMP_MM = 80              # a fix this far from the last one is a jump (picked up, or found again), not rolling:
+                               # at full speed it rolls ~20 mm between fixes
 WARN_REFRACTORY_S = 0.75       # at most one warning per this many seconds
 BUMP_RELEASE_MM = 5            # a bump ends once the Sphero is this far clear of the wall (no double counts)
 

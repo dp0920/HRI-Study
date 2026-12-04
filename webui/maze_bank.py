@@ -11,7 +11,7 @@ class BankMaze:
     id: int
     cols: int
     rows: int
-    k: float                 # cell width, in Sphero diameters
+    k: float                 # cell width the maze was generated for, in Sphero diameters (cell_mm uses the config's)
     entrance_col: int
     exit_col: int
     h: tuple                 # rows + 1 strings of "1" (wall) / "0" (open), cols characters each
@@ -20,7 +20,8 @@ class BankMaze:
 
     @property
     def cell_mm(self):
-        return self.k * config.SPHERO_MM
+        """The walls are fixed; their scale is config.STUDY_CELL_IN_SPHEROS, so the passages can be widened."""
+        return config.STUDY_CELL_IN_SPHEROS * config.SPHERO_MM
 
     def maze(self):
         walls = lambda rows: [[ch == "1" for ch in row] for row in rows]

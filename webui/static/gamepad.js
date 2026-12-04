@@ -1,6 +1,6 @@
 // The game controller (the PS5 controller, or any the browser knows) and the warning the page
 // gives: vibration. The page sends the left stick to the server, which drives the
-// Sphero; the server sends a "signal" message back when the CBF predicts a wall hit.
+// Sphero; the server sends a "signal" message back when the wall rule predicts a hit.
 
 export const SEND_EVERY_MS = 100; // stick updates to the server: 10 a second
 

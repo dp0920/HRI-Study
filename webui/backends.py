@@ -47,7 +47,7 @@ class FakeFrameSource:
     # corners of the drawn square as fractions of the frame, in calibration click order:
     # near-left, near-right, far-right, far-left
     RECT = ((0.471739, 0.602849), (0.528261, 0.602849), (0.52575, 0.553574), (0.47425, 0.553574))
-    SPHERO = (0.392864, 0.316481)         # the entrance cell of a maze lying 80 mm beyond the square
+    SPHERO = (0.370980, 0.278929)         # the entrance cell of a maze lying 80 mm beyond the square (3.5-Sphero cells)
 
     def __init__(self, width=1920, height=1080, head=None):
         self.w, self.h, self.head = width, height, head

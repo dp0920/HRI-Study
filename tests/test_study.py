@@ -31,10 +31,13 @@ class FakeTracker:
 
 class FakeSphero:
     def __init__(self):
-        self.bolt, self.drives = object(), []
+        self.bolt, self.drives, self.corrections = object(), [], []
 
     def drive(self, heading, speed):
         self.drives.append((heading, speed))
+
+    def correct_aim(self, error_deg):
+        self.corrections.append(error_deg)
 
 
 class Clock:
@@ -102,7 +105,8 @@ def test_haptic_trial_end_to_end(rig):
     toward_near_wall(study, clock, spots)
     assert signals(sent) == [{"type": "signal", "id": 1, "kind": "haptic",
                               "ms": config.RUMBLE_MS, "strength": config.RUMBLE_STRENGTH}]
-    assert study.sphero.drives[-1] == (180, config.DRIVE_MAX_SPEED)   # the command went through unchanged
+    assert study.sphero.drives[-2] == (180, config.DRIVE_MAX_SPEED)   # not seen yet: the command went through
+    assert study.sphero.drives[-1][1] < config.DRIVE_MAX_SPEED       # then the camera fix slowed it
 
     clock.now += 0.1
     study.drive(0, 1)
@@ -171,7 +175,7 @@ def test_jitter_at_a_wall_is_one_bump(rig):
     study, _, _, clock, spots, _ = rig
     study.start_trial("P01", "baseline")
     x, y = spots["on_wall"]
-    r_contact = study._current_barrier().r_contact
+    r_contact = study._current_walls().contact
     for dy in (0, r_contact + 2 - 30, 0, r_contact + 2 - 30):   # in, 2 mm clear, in, 2 mm clear
         clock.now += 0.1
         study.tracker.mm = (x, y + dy)
@@ -187,10 +191,55 @@ def test_jitter_at_a_wall_is_one_bump(rig):
 def test_leaving_through_the_exit_ends_the_trial(rig):
     study, _, changes, _, spots, tmp = rig
     study.start_trial("P01", "baseline")
-    study.tracker.mm = spots["out_exit"]
+    study.tracker.mm = spots["middle"]                   # driving through the maze...
+    study.tick()
+    study.tracker.mm = spots["out_exit"]                 # ...and out of the exit
     study.tick()
     assert not study.running and changes
     assert rows(tmp)[-1]["note"].startswith("exit")
+
+
+def test_trials_alternate_direction_so_the_sphero_starts_where_the_last_one_ended(rig):
+    study, _, _, clock, spots, tmp = rig
+    lay = study.state.layout
+    out_far = (lay.origin[0] + 0.5 * lay.cell_mm, lay.origin[1] + lay.rows * lay.cell_mm + 60)   # out past far-left
+
+    study.tracker.mm = out_far                           # first trial: on the far-left entrance
+    study.tick()
+    study.start_trial("P01", "baseline")
+    assert study.goal == "near" and "far-left to near-right" in rows(tmp)[-1]["note"]
+    study.tracker.mm = spots["middle"]
+    study.tick()
+    study.tracker.mm = spots["out_exit"]                 # out at near-right: done
+    study.tick()
+    assert not study.running and rows(tmp)[-1]["note"].startswith("exit")
+
+    study.start_trial("P01", "haptic")                   # next trial: left where it was, near-right
+    assert study.goal == "far" and "near-right to far-left" in rows(tmp)[-1]["note"]
+    for _ in range(10):                                  # sitting past near-right doesn't end this one
+        clock.now += 0.5
+        study.tick()
+    assert study.running
+    study.tracker.mm = spots["middle"]
+    study.tick()
+    study.tracker.mm = out_far                           # out at far-left: done
+    study.tick()
+    assert not study.running and rows(tmp)[-1]["note"].startswith("exit")
+
+
+def test_a_trial_started_away_from_both_gaps_says_where_to_put_the_sphero(rig):
+    study, _, _, _, spots, _ = rig
+    study.tracker.mm = spots["middle"]
+    study.tick()
+    study.start_trial("P01", "baseline")
+    assert "isn't at the start" in study.log.history[-1]["text"]
+
+
+def test_unseen_at_the_start_it_starts_where_the_last_trial_finished(rig):
+    study, _, _, _, spots, _ = rig
+    study.last_trial = {"reason": "exit", "goal": "near"}
+    study.start_trial("P01", "baseline")
+    assert study.goal == "far"
 
 
 def test_the_sphero_stops_when_the_stick_goes_quiet(rig):
@@ -286,35 +335,78 @@ def test_the_sphero_is_slowed_toward_a_wall_in_every_condition_and_not_away_from
     study.tracker.mm = spots["near_wall"]
     study.tick()                                         # the camera sees it near the near wall
     study.drive(0, 1)                                    # toward that wall
-    slowed = round(config.DRIVE_MAX_SPEED * config.HIT_SPEED_FACTOR)
-    assert study.sphero.drives[-1] == (180, slowed) and slowed < config.DRIVE_MAX_SPEED
+    slowed = study.sphero.drives[-1][1]
+    assert study.sphero.drives[-1][0] == 180
+    assert 0 < slowed < config.DRIVE_MAX_SPEED           # slowed, this close to the wall
     assert study.speed == config.DRIVE_MAX_SPEED         # what the participant asked for is still what is judged
     study.drive(0, -1)                                   # away from it: full speed
     assert study.sphero.drives[-1] == (0, config.DRIVE_MAX_SPEED)
     study.drive(1, 0)                                    # along it: full speed
     assert study.sphero.drives[-1] == (90, config.DRIVE_MAX_SPEED)
     notes = [r["note"] for r in rows(tmp) if r["event"] == "stick"]
-    assert notes == [f"slowed to {slowed}", "", ""]
+    assert notes == [f"wall: sent heading 180, speed {slowed}", "", ""]
 
 
-# ---- overlapping a wall: the only way is back out ----
+# ---- overlapping a wall: never further in ----
 
 @pytest.mark.parametrize("condition", ["baseline", "haptic", "visual"])
-def test_while_in_a_wall_only_a_stick_pointing_away_from_it_moves_the_sphero(rig, condition):
+def test_while_in_a_wall_it_can_back_out_or_slide_but_never_go_further_in(rig, condition):
     study, _, _, _, spots, tmp = rig
     study.start_trial("P01", condition)
     study.tracker.mm = spots["on_wall"]                   # 30 mm from the near border, overlapping it
     study.tick()
-    for stick, heading in (((0, -1), 0), ((0, 1), 180), ((1, 0), 90), ((-1, 0), 270)):
-        study.drive(*stick)
-        moves = study.sphero.drives[-1]
-        if heading == 0:                                  # away from the camera, out of the near wall
-            assert moves == (0, config.DRIVE_MAX_SPEED)
-        else:                                             # into it, or along it: stopped
-            assert moves == (heading, 0)
-    study.drive(0.7, -0.7)                                # 45 degrees from straight out: inside the cone
-    assert study.sphero.drives[-1][1] == config.DRIVE_MAX_SPEED
-    study.drive(0.9, -0.2)                                # nearly along the wall: outside it
-    assert study.sphero.drives[-1][1] == 0
+    study.drive(0, -1)                                    # away from the camera: out of the near wall
+    assert study.sphero.drives[-1] == (0, config.DRIVE_MAX_SPEED)
+    study.drive(0, 1)                                     # toward the camera: further in
+    assert study.sphero.drives[-1] == (180, 0)
+    study.drive(0.7, 0.7)                                 # down-right: only the sideways part is kept
+    heading, speed = study.sphero.drives[-1]
+    assert abs(heading - 90) <= 2 and 0 < speed < config.DRIVE_MAX_SPEED
     notes = [r["note"] for r in rows(tmp) if r["event"] == "stick"]
-    assert "in a wall: only away from it" in notes and "" in notes
+    assert notes[0] == "" and notes[1] == "wall: sent heading 180, speed 0"
+
+
+# ---- keeping the aim right while driving ----
+
+def test_the_aim_is_corrected_when_the_camera_sees_the_sphero_roll_off_its_heading(rig):
+    study, _, _, clock, spots, _ = rig
+    x, y = spots["middle"]
+    study.tracker.mm = (x, y)
+    study.tick()
+    study.drive(1, 0)                                    # heading 90: right
+    for step in range(30):                               # but it rolls at 45 degrees (up and right)
+        clock.now += 1 / config.TRACK_FPS
+        study.drive(1, 0)                                # the page keeps sending the stick
+        study.tracker.mm = (x + 8 * step, y + 8 * step)
+        study.tick()
+    assert study.sphero.corrections and study.sphero.corrections[0] == pytest.approx(-45 * config.AIM_TRACK_GAIN, abs=1)
+
+
+def test_no_aim_correction_while_stopped(rig):
+    study, _, _, clock, spots, _ = rig
+    study.tracker.mm = spots["middle"]
+    for _ in range(20):
+        clock.now += 0.1
+        study.tick()
+    assert study.sphero.corrections == []
+
+
+def test_a_fast_sphero_is_stopped_early_enough_to_coast_to_the_wall(rig):
+    """Commands take effect late (camera and Bluetooth delay) and it coasts: the wall rules judge where
+    it will be, from its measured velocity, so heading at a wall fast is stopped well before it."""
+    study, _, _, clock, spots, _ = rig
+    lay = study.state.layout
+    x, y0 = lay.origin[0] + lay.cell_mm / 2, lay.origin[1]
+    y = y0 + 300                                         # 300 mm from the near border: clear, for now
+    study.tracker.mm = (x, y)
+    study.tick()
+    study.drive(0, 1)                                    # full stick toward the near border
+    assert study.sphero.drives[-1] == (180, config.DRIVE_MAX_SPEED)    # still, not moving yet: allowed
+    for _ in range(4):                                   # the camera sees it coming at 250 mm/s
+        clock.now += 0.1
+        y -= 25
+        study.tracker.mm = (x, y)
+        study.drive(0, 1)
+        study.tick()
+    assert y - y0 >= 200                                 # still well clear of the wall...
+    assert study.sphero.drives[-1][1] < config.DRIVE_MAX_SPEED // 2    # ...but already slowed hard
