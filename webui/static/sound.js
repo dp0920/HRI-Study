@@ -1,4 +1,5 @@
-// The audio warning: a few quick beeps from the laptop, like a car reversing.
+// Backup for the audio warning. The Reachy plays it (backends.ReachySpeaker); the page plays it on the
+// laptop only without a Reachy speaker, if the Reachy fails, or with AUDIO_FROM_REACHY = False.
 
 let ctx = null;
 
