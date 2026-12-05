@@ -1,6 +1,4 @@
-// The game controller (the PS5 controller, or any the browser knows) and the warning the page
-// gives: vibration. The page sends the left stick to the server, which drives the
-// Sphero; the server sends a "signal" message back when the wall rule predicts a hit.
+// The game controller: reading the left stick and the haptic warning.
 
 export const SEND_EVERY_MS = 100; // stick updates to the server: 10 a second
 
@@ -18,7 +16,6 @@ export function canVibrate(pad) {
   return Boolean(pad && pad.vibrationActuator && pad.vibrationActuator.playEffect);
 }
 
-// Short name for the panel: "DualSense Wireless Controller (STANDARD GAMEPAD ...)" -> "DualSense Wireless Controller"
 export function padName(pad) {
   return pad.id.replace(/\s*\(.*\)\s*$/, "") || "Controller";
 }
@@ -31,7 +28,6 @@ export async function rumble(pad, { ms, strength }) {
     const result = await pad.vibrationActuator.playEffect("dual-rumble", {
       startDelay: 0, duration: ms, weakMagnitude: strength, strongMagnitude: strength,
     });
-    // "preempted": a newer effect cut it short, but it was felt
     return { ok: result === "complete" || result === "preempted", note: String(result) };
   } catch (err) {
     return { ok: false, note: String(err) };

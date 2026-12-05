@@ -1,7 +1,6 @@
 import threading
 import time
 import urllib.request
-from typing import Protocol
 
 import cv2
 import numpy as np
@@ -9,24 +8,12 @@ import numpy as np
 from . import config
 
 
-class FrameSource(Protocol):
-    def size(self) -> tuple: ...           # (width, height)
-    def get_frame(self) -> np.ndarray: ...  # BGR uint8, H x W x 3
-
-
-class HeadDriver(Protocol):
-    """A camera mount the program can tilt (the Reachy's head). Phones and webcams have none:
-    their backends return head=None and the camera is aimed by hand."""
-    def set_pitch(self, degrees: float) -> None: ...
-    def get_pitch(self) -> float: ...
-
-
-# fakes (no hardware)
+# fakes, for running with no hardware
 
 class FakeHeadDriver:
     def __init__(self, pitch=0.0):
         self.pitch = pitch
-        self.calls = []  # every pitch sent, for tests
+        self.calls = []  # for tests
 
     def set_pitch(self, degrees):
         self.calls.append(degrees)
@@ -35,33 +22,39 @@ class FakeHeadDriver:
     def get_pitch(self):
         return self.pitch
 
-    def wiggle_antennas(self):
-        self.calls.append("wiggle")
-
 
 class FakeFrameSource:
-    """A grey floor seen at an angle, with a dark 123 mm square (the marker) to calibrate on, and a sphero
-    standing on the entrance of the first bank maze. The geometry is a real camera's: 610 mm up, looking
-    down 26 degrees, focal length 1000 px, with the square 900 mm out."""
+    """A grey floor with a 123 mm square to calibrate on and a Sphero at the maze entrancex."""
 
-    # corners of the drawn square as fractions of the frame, in calibration click order:
-    # near-left, near-right, far-right, far-left
+    # the square's corners as fractions of the frame: near-left, near-right, far-right, far-left
     RECT = ((0.471739, 0.602849), (0.528261, 0.602849), (0.52575, 0.553574), (0.47425, 0.553574))
-    SPHERO = (0.370980, 0.278929)         # the entrance cell of a maze lying 80 mm beyond the square (3.5-Sphero cells)
+    SPHERO = (0.367280, 0.285920)         # the maze's entrance cell
 
     def __init__(self, width=1920, height=1080, head=None):
         self.w, self.h, self.head = width, height, head
         noise = np.random.default_rng(0).normal(200, 6, (height, width, 1))
         self.table = np.repeat(noise.clip(0, 255).astype(np.uint8), 3, axis=2)
-        cv2.polylines(self.table, [np.int32(self.rect_corners())], True, (60, 60, 60), 3, cv2.LINE_AA)
+        self._draw_marker()
         self.count = 0
 
+    def _draw_marker(self):
+        """Make a real ArUco marker onto the square, with its top edge away from the camera."""
+        from . import marker
+        px = 240
+        img = cv2.aruco.generateImageMarker(cv2.aruco.getPredefinedDictionary(marker.DICTIONARY), marker.MARKER_ID, px)
+        near_l, near_r, far_r, far_l = self.rect_corners()
+        H = cv2.getPerspectiveTransform(np.float32([[0, 0], [px, 0], [px, px], [0, px]]),
+                                        np.float32([far_l, far_r, near_r, near_l]))
+        warped = cv2.warpPerspective(img, H, (self.w, self.h), borderValue=255)
+        inside = cv2.warpPerspective(np.full((px, px), 255, np.uint8), H, (self.w, self.h)) > 0
+        self.table[inside] = warped[inside][:, None]
+
     def rect_corners(self):
-        """The rectangle's corners in frame pixels, in calibration click order."""
+        """The square's corners in frame pixels."""
         return [(x * self.w, y * self.h) for x, y in self.RECT]
 
     def sphero_center(self):
-        """Where the fake sphero's centre is drawn, in frame pixels (shifted by the head pitch)."""
+        """The fake Sphero's center in frame pixels."""
         shift = int((self.head.get_pitch() - config.PITCH) * 12) if self.head else 0
         return int(self.w * self.SPHERO[0]), int(self.h * self.SPHERO[1]) - shift
 
@@ -83,12 +76,9 @@ def make_fake_backends(width=1920, height=1080):
     return FakeFrameSource(width, height, head), head
 
 
-# an iPhone (Continuity Camera) or any webcam, through the shared camera classes
+# an iPhone or any webcam
 
 class CameraFrameSource:
-    """Reads a src/reachy/camera.py Camera on its own thread and keeps the latest frame, so the
-    video stream, screenshots and several open pages never read the camera at the same time."""
-
     def __init__(self, camera, first_frame_timeout=5.0):
         self.camera = camera
         self.camera.open()
@@ -100,8 +90,7 @@ class CameraFrameSource:
             if self.last is None:
                 if time.monotonic() > deadline:
                     self.camera.close()
-                    raise SystemExit("The camera opened but sent no picture. Unlock the phone and keep "
-                                     "the camera uncovered, then try again.")
+                    raise SystemExit("The camera opened but sent no picture. Try again.")
                 time.sleep(0.05)
         threading.Thread(target=self._loop, daemon=True).start()
 
@@ -125,7 +114,6 @@ class CameraFrameSource:
 
 
 def make_camera_backends(name):
-    """name: "iphone" (the cable-connected iPhone) or a webcam index like "0". No head."""
     from camera import IPhoneCamera, WebcamSource   # src/reachy/camera.py
     if name == "iphone":
         camera = IPhoneCamera()
@@ -148,12 +136,38 @@ class ReachyFrameSource:
     def __init__(self, mini):
         self.mini = mini
         self.last = None
-        for _ in range(50):  # wait up to ~2.5 s for the first frame
+        self.focal_px = None
+        self._maps = None
+        for _ in range(50):  # wait up to 2.5 s for the first frame
             if self.get_frame() is not None:
                 break
             time.sleep(0.05)
         else:
             raise RuntimeError("no frame from the Reachy camera")
+        self._set_up_undistortion()
+
+    def _set_up_undistortion(self):
+        try:
+            camera = self.mini.media.camera
+            K, D, (cw, ch) = camera.K, camera.D, camera.resolution
+        except Exception as exc:
+            print(f"warning: no Reachy camera calibration ({exc}); the maze perspective is guessed", flush=True)
+            return
+        if K is None or D is None:
+            print("warning: no Reachy camera calibration; the maze perspective is guessed", flush=True)
+            return
+        h, w = self.last.shape[:2]
+        K = np.array(K, np.float64) * [[w / cw], [h / ch], [1.0]]     # in case frames differ in size
+        f = float(K[0, 0])
+        K[1, 1] = f
+        new_K = np.array([[f, 0.0, w / 2], [0.0, f, h / 2], [0.0, 0.0, 1.0]])
+        self._maps = cv2.initUndistortRectifyMap(K, np.array(D, np.float64), None, new_K, (w, h), cv2.CV_16SC2)
+        self.focal_px = f
+        self.last = self._undistort(self.last)
+        print(f"Reachy camera: lens distortion corrected, focal length {f:.0f} px", flush=True)
+
+    def _undistort(self, frame):
+        return frame if self._maps is None else cv2.remap(frame, *self._maps, cv2.INTER_LINEAR)
 
     def size(self):
         return self.last.shape[1], self.last.shape[0]
@@ -161,7 +175,7 @@ class ReachyFrameSource:
     def get_frame(self):
         frame = self.mini.media.get_frame()
         if frame is not None:
-            self.last = frame.copy()
+            self.last = self._undistort(frame)
         return self.last
 
 
@@ -178,13 +192,6 @@ class ReachyHeadDriver:
 
     def get_pitch(self):
         return self.pitch
-
-    def wiggle_antennas(self, degrees=config.ANTENNA_DEG):
-        """The visual warning: one smooth swing of both antennas, about 1 s; the head stays still.
-        Blocks for the whole swing (the study runs it on its own thread)."""
-        a = np.deg2rad(degrees)
-        for target, seconds in (([a, -a], 0.25), ([-a, a], 0.5), ([0.0, 0.0], 0.25)):
-            self.mini.goto_target(antennas=np.array(target), duration=seconds)
 
 
 def make_reachy_backends():

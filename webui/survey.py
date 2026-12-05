@@ -1,17 +1,17 @@
 import re
 from datetime import datetime
 
-# Condition letters the participant sees
+# the condition letters participants see
 CONDITIONS = {
     "A": {"study": "haptic", "name": "Haptic",
           "read_aloud": "You will feel a vibration when the sphero gets close to a wall."},
-    "B": {"study": "visual", "name": "Visual",
-          "read_aloud": "The robot will move its antennas when the sphero gets close to a wall."},
+    "B": {"study": "audio", "name": "Audio",
+          "read_aloud": "You will hear a beep when the sphero gets close to a wall."},
     "C": {"study": "baseline", "name": "None",
           "read_aloud": "No feedback is provided."},
 }
 LETTERS = tuple(CONDITIONS)
-PRACTICE_CONDITION = "C" 
+PRACTICE_CONDITION = "C"
 
 ORDERS = {i + 1: list(p) for i, p in enumerate(
     [("A", "B", "C"), ("B", "C", "A"), ("C", "A", "B"), ("A", "C", "B"), ("B", "A", "C"), ("C", "B", "A")])}
@@ -110,25 +110,12 @@ SURVEYS = {
             text("comments", "Any other comments about the robot, the maze or the study?"),
         ]}],
     },
-    "log": {
-        "title": "Researcher log",
-        "sheet": "Researcher log",
-        "researcher": True,
-        "sections": [{"questions": [
-            text("surface", "Surface"),
-            {"id": "time_s", "type": "number", "text": "Time to finish (s)", "required": False, "min": 0},
-            {"id": "wall_contacts", "type": "number", "text": "Wall contacts", "required": False, "min": 0},
-            choice("finished", "Finished?", ["Y", "N"]),
-            text("notes", "Notes"),
-        ]}],
-    },
 }
 
 # columns every row starts with; then the questions, then the scores
 SESSION_COLUMNS = ["submitted_at", "participant", "order"]
 ROUND_COLUMNS = ["round", "position", "condition_label", "condition"]
 SCORES = {"B": ["enjoyment_score", "feedback_quality"]}
-EXTRA = {"log": ["k", "maze", "trial", "trial_end"]}
 
 
 def questions(part):
@@ -143,17 +130,30 @@ def answer_columns(part):
 
 
 def per_round(part):
-    return part in ("B", "log")
+    return part == "B"
 
 
 def columns(part):
     return (SESSION_COLUMNS + (ROUND_COLUMNS if per_round(part) else []) + answer_columns(part)
-            + SCORES.get(part, []) + EXTRA.get(part, []))
+            + SCORES.get(part, []))
 
 
 def rounds(order):
     return [("practice", 0, PRACTICE_CONDITION)] + [(str(i + 1), i + 1, letter)
                                                     for i, letter in enumerate(ORDERS[order])]
+
+
+def next_order(sessions):
+    """sessions: (participant, order), oldest first."""
+    counts = {n: 0 for n in ORDERS}
+    seen, last = set(), 0
+    for participant, order in sessions:
+        if order in counts and participant not in seen:
+            seen.add(participant)
+            counts[order] += 1
+            last = order
+    after_last = [(n - last - 1) % len(ORDERS) for n in ORDERS]
+    return min(ORDERS, key=lambda n: (counts[n], after_last[n - 1]))
 
 
 def validate(part, answers):
@@ -190,14 +190,6 @@ def validate(part, answers):
             if number is None or not q["min"] <= number <= q["max"]:
                 errors[qid] = f"Pick a number from {q['min']} to {q['max']}."
             clean[qid] = number if number is not None else ""
-        elif kind == "number":
-            try:
-                number = float(value)
-            except ValueError:
-                number = None
-            if number is None or number < q.get("min", float("-inf")):
-                errors[qid] = "Enter a number."
-            clean[qid] = "" if number is None else (int(number) if number.is_integer() else number)
         elif kind == "choice":
             if value not in q["options"]:
                 errors[qid] = "Pick one of the options."
@@ -218,7 +210,7 @@ def score(part, clean):
 
 
 class Session:
-    """One participant-- their ID, their counterbalancing order, and what has been submitted."""
+    """One participant: their ID, their order, and the forms submitted."""
 
     def __init__(self):
         self.participant, self.order, self.done = "", None, set()
@@ -243,11 +235,11 @@ class Session:
                 return {"round": rid, "position": position, "condition_label": letter, "condition": c["name"]}
         raise ValueError(f"Unknown round {round_id!r}")
 
-    def row(self, part, answers, round_id=None, extra=None):
+    def row(self, part, answers, round_id=None):
         """Check a submission and build its row. Returns (row, errors)."""
         if not self.participant:
             raise ValueError("Start the session first: participant ID and order")
-        if per_round(part) and part == "B" and str(round_id) == "practice":
+        if part == "B" and str(round_id) == "practice":
             raise ValueError("Part B is not filled in after the practice round")
         clean, errors = validate(part, answers)
         if errors:
@@ -256,7 +248,7 @@ class Session:
                "participant": self.participant, "order": self.order}
         if per_round(part):
             row |= self.round_info(round_id)
-        row |= clean | score(part, clean) | {k: v for k, v in (extra or {}).items() if k in EXTRA.get(part, [])}
+        row |= clean | score(part, clean)
         self.done.add(self.key(part, round_id))
         return row, {}
 
@@ -276,5 +268,5 @@ class Session:
 
 
 def definitions():
-    """Everything the pages need to draw the forms and the researcher panel."""
+    """What the pages need to draw the forms."""
     return {"surveys": SURVEYS, "orders": ORDERS, "conditions": CONDITIONS}

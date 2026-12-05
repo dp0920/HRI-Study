@@ -34,7 +34,6 @@ h2 {
   color: #666;
 }
 
-/* the prompt: yellow while calibrating, green when done, red when disconnected */
 #banner {
   margin: 8px 12px 0;
   padding: 10px 12px;
@@ -54,7 +53,6 @@ h2 {
   border-color: #e09a9a;
 }
 
-/* a warning from the server (e.g. "Type a participant ID"), for a few seconds */
 #toast {
   margin: 8px 12px 0;
   padding: 8px 12px;
@@ -64,7 +62,6 @@ h2 {
   font-weight: bold;
 }
 
-/* the participant's clock, on the video */
 #timer {
   position: absolute;
   top: 12px;
@@ -92,7 +89,6 @@ main {
   padding: 10px 12px 12px;
 }
 
-/* the overlay canvas sits exactly on top of the video */
 #video-box {
   flex: 1;
   align-self: flex-start;
@@ -150,19 +146,6 @@ kbd {
   font-size: 11px;
 }
 
-#minimap {
-  display: block;
-  margin: 0 auto;
-  border: 1px dashed #ccc;
-}
-
-#minimap-caption {
-  margin: 4px 0 0;
-  text-align: center;
-  color: #666;
-  font-size: 12px;
-}
-
 #log-box {
   flex: 1;
   min-height: 80px;
@@ -196,32 +179,6 @@ kbd {
   color: #c62828;
 }
 
-#head {
-  position: relative;
-  text-align: center;
-}
-
-#head-shape {
-  transform-box: view-box;
-  transform-origin: 70px 98px;
-  transition: transform 200ms;
-}
-
-#pitch {
-  font-weight: bold;
-}
-
-#arrow {
-  position: absolute;
-  top: 8px;
-  left: 60%;
-  font-size: 18px;
-}
-
-#arrow.limit {
-  color: #c62828;
-}
-
 @media (max-width: 900px) {
   body {
     height: auto;
@@ -239,13 +196,12 @@ kbd {
     min-height: 200px;
   }
 }
-/* ---- guided setup and Sphero panel ---- */
+
 [hidden] {
   display: none !important;
 }
 
-body:not(.has-head) .head-only,
-body:not(.has-head) #aim-tilt {
+body:not(.has-head) .head-only {
   display: none !important;
 }
 
@@ -285,12 +241,6 @@ body:not(.has-head) #aim-tilt {
 
 .panel p {
   margin: 0 0 8px;
-}
-
-.tips {
-  margin: 0 0 8px;
-  padding-left: 18px;
-  color: #444;
 }
 
 .hint {
@@ -338,34 +288,6 @@ button:disabled {
   opacity: 0.5;
 }
 
-#corner-list {
-  margin: 0 0 4px;
-  padding-left: 22px;
-}
-
-#corner-list li {
-  color: #999;
-}
-
-#corner-list li.current {
-  color: #111;
-  font-weight: bold;
-}
-
-#corner-list li.current::after {
-  content: "  ← click this one";
-  color: #c0187a;
-  font-weight: normal;
-}
-
-#corner-list li.done {
-  color: #3c7a2f;
-}
-
-#corner-list li.done::after {
-  content: " ✓";
-}
-
 .pill {
   margin-left: 6px;
   padding: 1px 8px;
@@ -392,65 +314,118 @@ button:disabled {
   color: #a12020;
 }
 
-.pill.running {
-  background: #dff1ff;
-  color: #0b5394;
-}
-
-/* ---- session & surveys ---- */
-#plan {
-  width: 100%;
-  margin-top: 8px;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-#plan th {
-  text-align: left;
-  color: #666;
-  font-weight: normal;
-}
-
-#plan td {
-  padding: 4px 4px 4px 0;
-  border-top: 1px solid #eee;
-  vertical-align: middle;
-}
-
-#plan td:last-child {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  justify-content: flex-end;
-}
-
-#plan tr.current td:first-child {
-  font-weight: bold;
-}
-
-#plan button,
-.survey-btn {
-  font-size: 12px;
-}
-
 button.submitted::after {
   content: " ✓";
   color: #2e6b22;
 }
 
-#read-aloud {
+/* ---- the study guide ---- */
+#guide {
+  border: 2px solid #1f6feb;
+  border-radius: 4px;
+}
+
+#guide-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+}
+
+#guide-progress li {
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: #eee;
+  color: #777;
+}
+
+#guide-progress li.done {
+  background: #e3f6dd;
+  color: #2e6b22;
+}
+
+#guide-progress li.done::after {
+  content: " ✓";
+}
+
+#guide-progress li.current {
+  background: #1f6feb;
+  color: #fff;
+  font-weight: bold;
+}
+
+#guide-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+#guide-body p,
+#guide-body ol,
+#guide-body ul {
+  margin: 0 0 8px;
+}
+
+#guide-body ol,
+#guide-body ul {
+  padding-left: 20px;
+}
+
+#guide-checks {
+  list-style: none;
+  padding-left: 0 !important;
+}
+
+#guide-checks li::before {
+  display: inline-block;
+  width: 18px;
+}
+
+#guide-checks li.ok::before {
+  content: "✓";
+  color: #2e6b22;
+}
+
+#guide-checks li.not::before {
+  content: "✗";
+  color: #a12020;
+}
+
+#guide-body .read-aloud {
   padding: 6px 8px;
   border-left: 3px solid #d6a800;
   background: #fffbe0;
-  color: #111;
+  font-size: 15px;
 }
 
-#order {
-  flex: 1;
-  min-width: 0;
+#guide-body .big {
+  font-size: 28px;
+  font-weight: bold;
 }
 
-#results-dir {
-  font-size: 11px;
-  word-break: break-all;
+#guide-body .hint.ok {
+  color: #2e6b22;
+}
+
+#guide-body .hint.not {
+  color: #a12020;
+}
+
+#guide-body .forms {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+#guide-body .forms button {
+  font-size: 14px;
+  padding: 6px 10px;
+}
+
+#guide-actions button.primary {
+  padding: 6px 14px;
+  font-size: 14px;
 }

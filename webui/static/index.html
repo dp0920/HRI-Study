@@ -26,54 +26,34 @@
     </div>
 
     <aside>
+      <section id="guide">
+        <h2>Study guide <span id="guide-who" class="pill" hidden></span></h2>
+        <ol id="guide-progress"></ol>
+        <div id="guide-card">
+          <h3 id="guide-title">Connecting…</h3>
+          <div id="guide-body"></div>
+          <div class="row end" id="guide-actions"></div>
+        </div>
+      </section>
+
       <section id="setup">
         <h2>Setup</h2>
         <ol id="steps">
-          <li data-step="1">Aim</li>
-          <li data-step="2">Corners</li>
-          <li data-step="3">Check</li>
+          <li data-step="1">Marker</li>
+          <li data-step="2">Check</li>
         </ol>
 
-        <div class="panel" data-phase="AIM">
-          <p id="aim-text"></p>
-          <ul class="tips">
-            <li>Prop the camera up looking down at the floor at an angle, and keep it still.</li>
-            <li>Lay the ArUco marker (the printed square, or the iPad showing it) flat on the floor, near the
-              camera. The maze is drawn on the floor just beyond it.</li>
-            <li>Line its edges up square with the camera's view.</li>
-          </ul>
-          <div class="row" id="aim-tilt">
-            <button data-cmd="tilt_up">Tilt up <kbd>W</kbd></button>
-            <button data-cmd="tilt_down">Tilt down <kbd>S</kbd></button>
-          </div>
-          <div class="row end"><button class="primary" data-cmd="next">Next</button></div>
-        </div>
-
         <div class="panel" data-phase="CORNERS">
-          <p id="corners-text">Lay the ArUco marker flat in view, then click Detect marker. Or click its four corners by hand: "near" means closest to the camera.</p>
-          <ol id="corner-list"></ol>
           <div class="row end">
-            <button data-cmd="back">Back</button>
-            <button class="primary" data-cmd="detect_marker" id="detect-marker">Detect marker</button>
-            <button data-cmd="undo">Undo click</button>
+            <button class="primary" data-cmd="detect_marker">Detect marker</button>
           </div>
         </div>
 
         <div class="panel" data-phase="CHECK">
-          <p id="check-text"></p>
           <p class="hint">Wrong size or place? Check that the marker's black square is really 123 mm, then detect it again.</p>
           <div class="row end">
             <button data-cmd="recalibrate">Detect again</button>
             <button class="primary" data-cmd="accept" id="accept">Looks right</button>
-          </div>
-        </div>
-
-        <div class="panel" data-phase="DONE">
-          <p id="done-text"></p>
-          <p class="hint">Is the maze running up a wall? Click the video where the floor ends.</p>
-          <div class="row end">
-            <button data-cmd="clear_floor_end" id="clear-end">Clear floor end</button>
-            <button data-cmd="start_over">Start over</button>
           </div>
         </div>
       </section>
@@ -86,94 +66,25 @@
           <button id="sphero-connect" class="primary">Connect</button>
         </div>
         <div class="row" id="sphero-connected">
-          <button data-cmd="sphero_test">Test roll</button>
           <button data-cmd="sphero_aim">Aim Sphero</button>
           <button data-cmd="sphero_disconnect">Disconnect</button>
         </div>
         <p class="hint" id="aim-status"></p>
-        <p class="hint" id="sphero-roll-hint">Test roll: forward, then back. Give it about half a metre of clear, hard floor.</p>
-      </section>
-
-      <section id="study" hidden>
-        <h2>Study <span id="trial-status" class="pill">no trial</span></h2>
-        <p class="hint" id="pad-status">No controller: connect it, then press any button on it</p>
-        <div class="row">
-          <label>Participant <input id="participant" placeholder="P01" spellcheck="false" autocomplete="off"></label>
-        </div>
-        <div class="row">
-          <label>Warning <select id="condition"></select></label>
-        </div>
-        <div class="row">
-          <label>Maze <select id="maze"></select></label>
-        </div>
-        <div class="row end">
-          <button id="test-rumble">Test vibration</button>
-          <button data-cmd="trial_end" id="trial-end">End trial</button>
-          <button id="trial-start" class="primary">Start trial</button>
-        </div>
-        <p class="hint" id="track-status"></p>
-        <p class="hint" id="trial-stats"></p>
-        <p class="hint">"Planned" runs the participant's next unfinished trial: baseline (no warning) first, then
-          the other two warnings in a random order, each with its own maze. The Maze box is for setup and
-          practice: a planned trial overrides it.</p>
-        <p class="hint">Keep this tab in front: the Sphero stops if it is hidden.</p>
-      </section>
-
-      <section id="session" hidden>
-        <h2>Session &amp; surveys</h2>
-        <div class="row">
-          <label>Order <select id="order"></select></label>
-          <button id="session-start" class="primary">Start session</button>
-        </div>
-        <p class="hint" id="session-hint">Type the participant ID in the Study panel, pick the next order, then start.</p>
-        <div id="session-body" hidden>
-          <div class="row"><button class="survey-btn" data-part="A">Part A: before starting</button></div>
-          <table id="plan">
-            <thead><tr><th>Round</th><th>Feedback</th><th></th></tr></thead>
-            <tbody></tbody>
-          </table>
-          <p id="read-aloud" class="hint" hidden></p>
-          <div class="row"><button class="survey-btn" data-part="C">Part C: after all rounds</button></div>
-        </div>
-        <p class="hint">Results folder: <code id="results-dir"></code></p>
       </section>
 
       <section id="controls">
         <h2>Controls</h2>
         <div id="buttons">
-          <button data-cmd="new_maze">Next maze <kbd>N</kbd></button>
           <button data-cmd="recalibrate">Recalibrate <kbd>C</kbd></button>
-          <button data-cmd="screenshot">Screenshot <kbd>P</kbd></button>
           <button data-cmd="save_frame">Save frame <kbd>F</kbd></button>
           <button data-cmd="tilt_up" class="head-only">Tilt up <kbd>W</kbd></button>
           <button data-cmd="tilt_down" class="head-only">Tilt down <kbd>S</kbd></button>
         </div>
       </section>
 
-      <section>
-        <h2>Maze map</h2>
-        <canvas id="minimap" width="240" height="140"></canvas>
-        <p id="minimap-caption">No maze yet</p>
-      </section>
-
       <section id="log-box">
         <h2>Log</h2>
         <ol id="log"></ol>
-      </section>
-
-      <section id="head" class="head-only">
-        <span id="arrow"></span>
-        <svg viewBox="0 0 140 140" width="110" height="110">
-          <rect x="50" y="104" width="40" height="26" rx="8" fill="#555" />
-          <g id="head-shape">
-            <line x1="56" y1="42" x2="44" y2="12" stroke="#555" stroke-width="3" />
-            <line x1="76" y1="40" x2="86" y2="10" stroke="#555" stroke-width="3" />
-            <rect x="32" y="40" width="74" height="54" rx="24" fill="#ddd" stroke="#555" stroke-width="2" />
-            <circle cx="104" cy="60" r="5" fill="#333" />
-            <circle cx="104" cy="75" r="5" fill="#333" />
-          </g>
-        </svg>
-        <div id="pitch">pitch –</div>
       </section>
     </aside>
   </main>
