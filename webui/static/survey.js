@@ -18,7 +18,7 @@ function radios(name, values, labelFor, wrapClass) {
     el("label", {}, el("input", { type: "radio", name, value: v }), labelFor(v))));
 }
 
-function field(q, prefill) {
+function field(q) {
   const legend = el("legend", {}, /^[EFO]\d$/.test(q.id) ? el("span", { class: "qid" }, q.id) : null, q.text);
   const box = el("fieldset", { "data-q": q.id }, legend);
   if (q.type === "choice") {
@@ -40,24 +40,10 @@ function field(q, prefill) {
       grid.append(el("span", {}, item.label), select);
     }
     box.append(grid);
-  } else if (q.type === "number") {
-    box.append(el("input", { type: "number", name: q.id, min: q.min ?? "", step: "any", inputmode: "decimal" }));
   } else {
     box.append(el("textarea", { name: q.id, maxlength: "2000" }));
   }
-  const value = prefill[q.id];
-  if (value != null && value !== "") setValue(box, q, String(value));
   return box;
-}
-
-function setValue(box, q, value) {
-  if (q.type === "choice" || q.type === "scale") {
-    const input = box.querySelector(`input[value="${CSS.escape(value)}"]`);
-    if (input) input.checked = true;
-  } else {
-    const input = box.querySelector("input, textarea");
-    if (input) input.value = value;
-  }
 }
 
 function collect(questions, form) {
@@ -89,18 +75,6 @@ function showErrors(errors) {
   first?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
-function logPrefill(info) {
-  const prefill = {};
-  try { prefill.surface = localStorage.getItem("study.surface") || ""; } catch { /* private window */ }
-  const last = info.last_trial;
-  if (last && last.participant === info.session.participant) {
-    prefill.time_s = last.seconds;
-    prefill.wall_contacts = last.bumps;
-    prefill.finished = last.reason === "exit" ? "Y" : "N";
-  }
-  return prefill;
-}
-
 async function main() {
   const info = await (await fetch("/api/survey")).json();
   const def = info.surveys[part];
@@ -112,21 +86,18 @@ async function main() {
   $("title").textContent = def.title;
   const plan = info.session.plan.find((r) => r.round === round);
   const bits = [`Participant ${info.session.participant}`];
-  if (def.researcher) bits.push(`order ${info.session.order}`);
   if (plan) bits.push(round === "practice" ? "practice round" : `round ${round}`, `condition ${plan.letter}`);
-  if (plan && def.researcher) bits[bits.length - 1] += ` (${plan.name})`;
   $("meta").textContent = bits.join(" · ");
   $("intro").textContent = def.intro || "";
 
   const questions = def.sections.flatMap((s) => s.questions);
-  const prefill = part === "log" ? logPrefill(info) : {};
   for (const section of def.sections) {
     if (section.title) $("questions").append(el("h2", {}, section.title));
     if (section.questions.some((q) => q.labels)) {
       $("questions").append(el("p", { class: "key" },
         "Pick a number from 1 to 7: " + section.questions.find((q) => q.labels).labels.map((l, i) => `${i + 1} = ${l}`).join(" · ")));
     }
-    for (const q of section.questions) $("questions").append(field(q, prefill));
+    for (const q of section.questions) $("questions").append(field(q));
   }
   $("form").hidden = false;
 
@@ -136,7 +107,6 @@ async function main() {
     $("form-error").hidden = true;
     try {
       const answers = collect(questions, $("form"));
-      if (part === "log") { try { localStorage.setItem("study.surface", answers.surface); } catch { /* ignore */ } }
       const resp = await fetch("/api/survey", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ part, round, answers }),
@@ -145,7 +115,6 @@ async function main() {
       if (result.ok) {
         $("form").hidden = true;
         $("thanks").hidden = false;
-        if (def.researcher) $("thanks-text").textContent = "Saved. You can close this tab.";
         window.scrollTo(0, 0);
         return;
       }

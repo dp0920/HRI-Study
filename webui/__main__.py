@@ -1,10 +1,4 @@
-"""python -m webui [--backend fake|iphone|webcam|reachy] [--camera N] [--sphero SB-XXXX] [--port 8765]
-
-  fake     simulated camera and head, no hardware (default)
-  iphone   an iPhone plugged in by USB cable (Continuity Camera, macOS)
-  webcam   any webcam by index: --camera N
-  reachy   the Reachy Mini (./start_daemon.sh must be running)
-"""
+"""python -m webui --backend fake|iphone|webcam|reachy [--camera N] [--sphero SB-XXXX]. Default: fake (no hardware)."""
 
 import argparse
 import signal
@@ -33,7 +27,7 @@ def main():
     p.add_argument("--pitch", type=float, default=config.PITCH, help="starting head tilt (Reachy only)")
     args = p.parse_args()
 
-    for sig in (signal.SIGTERM, signal.SIGHUP):    # kill, or the terminal window closing: still clean up
+    for sig in (signal.SIGTERM, signal.SIGHUP):    # still clean up when killed
         signal.signal(sig, lambda *_: sys.exit(1))
     match args.backend:
         case "reachy":
@@ -50,9 +44,10 @@ def main():
             frames, head = backends.make_fake_backends()
 
     log = LogBus()
-    state = AppState(frames.size(), head, log, backend=args.backend, pitch=args.pitch, maze_id=args.maze)
+    state = AppState(frames.size(), head, log, pitch=args.pitch, maze_id=args.maze,
+                     focal_px=getattr(frames, "focal_px", None))
     sphero = SpheroService(log, name=args.sphero)
-    study = Study(state, sphero, SpheroTracker(frames), head, log, out_dir=PROJECT_ROOT)
+    study = Study(state, sphero, SpheroTracker(frames), log, out_dir=PROJECT_ROOT)
     results = ResultsStore(PROJECT_ROOT / "results", log)
     print(f"Survey answers are saved in {results.dir}")
     app = create_app(state, frames, log, sphero=sphero, out_dir=PROJECT_ROOT, study=study, results=results)
@@ -60,10 +55,10 @@ def main():
     state.start()
     study.start()
     try:
-        # an open browser tab must not hold up Ctrl+C
+        # an open tab must not hold up Ctrl+C
         uvicorn.run(app, port=args.port, log_level="warning", timeout_graceful_shutdown=2)
     finally:
-        sphero.close()      # otherwise a late Bluetooth notification aborts Python on the way out
+        sphero.close()
 
 
 main()

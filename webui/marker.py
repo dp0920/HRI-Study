@@ -7,9 +7,7 @@ MARKER_ID = 0
 
 
 def detect(frame):
-    """The marker's 4 corners in a BGR frame -> array (4, 2) in the marker's own order (top-left,
-    top-right, bottom-right, bottom-left of the printed marker), or None if marker MARKER_ID is
-    not seen."""
+    """The marker's 4 corners as a (4, 2) array in the marker's own order, or None if it isn't seen."""
     params = cv2.aruco.DetectorParameters()
     params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
     detector = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(DICTIONARY), params)

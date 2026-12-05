@@ -1,4 +1,4 @@
-"""Where survey answers go."""
+"""Saves the forms to one CSV per part in results/."""
 import csv
 from pathlib import Path
 
@@ -11,7 +11,23 @@ class ResultsStore:
         self.log = log
 
     def to_dict(self):
-        return {"dir": str(self.dir)}
+        return {"dir": str(self.dir), "next_order": survey.next_order(self.sessions())}
+
+    def sessions(self):
+        """(participant, order) of every saved session, oldest first."""
+        first = {}
+        for part in survey.SURVEYS:
+            path = self.path(part)
+            if not path.exists():
+                continue
+            with open(path, newline="") as f:
+                for row in csv.DictReader(f):
+                    try:
+                        key = (row["participant"], int(row["order"]))
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    first[key] = min(first.get(key, row["submitted_at"]), row["submitted_at"])
+        return sorted(first, key=first.get)
 
     def path(self, part):
         return self.dir / f"{survey.SURVEYS[part]['sheet'].replace(' ', '_').lower()}.csv"
