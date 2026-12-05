@@ -49,10 +49,11 @@ class TrialLog:
 class Study:
     COMMANDS = ("drive", "trial_start", "trial_end", "signal_result")
 
-    def __init__(self, state, sphero, tracker, log, out_dir=Path("."), clock=time.monotonic):
+    def __init__(self, state, sphero, tracker, log, out_dir=Path("."), clock=time.monotonic, speaker=None):
         self.state = state
         self.sphero = sphero
         self.tracker = tracker
+        self.speaker = speaker # plays the audio warning; None: the page does
         self.log = log
         self.out_dir = Path(out_dir)
         self.clock = clock
@@ -272,8 +273,15 @@ class Study:
                            "ms": config.RUMBLE_MS, "strength": config.RUMBLE_STRENGTH})
                 return f"{tag}: sent to the page"
             case "audio":
+                if config.AUDIO_FROM_REACHY and self.speaker is not None:
+                    try:
+                        self.speaker.play()
+                        return f"{tag}: played on the Reachy"
+                    except Exception as exc:
+                        self.log.emit(f"The Reachy couldn't play the warning ({exc}): using the laptop", "warn")
                 self.send({"type": "signal", "id": self.signal_id, "kind": "audio",
-                           "ms": config.BEEP_MS, "hz": config.BEEP_HZ, "volume": config.BEEP_VOLUME})
+                           "ms": config.BEEP_MS, "hz": config.BEEP_HZ, "volume": config.BEEP_VOLUME,
+                           "count": config.BEEP_COUNT, "gap_ms": config.BEEP_GAP_MS})
                 return f"{tag}: sent to the page"
             case _:
                 return f"{tag}: no warning by design"

@@ -194,6 +194,44 @@ class ReachyHeadDriver:
         return self.pitch
 
 
+def warning_beeps(rate):
+    """The audio warning: BEEP_COUNT square-wave beeps, like a car reversing, as float32 samples."""
+    n, fade = int(rate * config.BEEP_MS / 1000), int(rate * 0.01)
+    t = np.arange(n) / rate
+    envelope = np.minimum(1.0, np.minimum(np.arange(n), np.arange(n)[::-1]) / fade)       # no clicks
+    beep = np.where(np.sin(2 * np.pi * config.BEEP_HZ * t) >= 0, 1.0, -1.0) * envelope * config.BEEP_VOLUME
+    gap = np.zeros(int(rate * config.BEEP_GAP_MS / 1000))
+    return np.concatenate(([beep, gap] * config.BEEP_COUNT)[:-1]).astype(np.float32)
+
+
+class ReachySpeaker:
+    """Plays the audio warning on the Reachy Mini's speaker, as its SDK docs describe: start_playing() once,
+    then push_audio_sample() with float32 samples at the output rate, which returns at once."""
+
+    def __init__(self, mini):
+        self.media = mini.media
+        self.media.start_playing()
+        self.samples = warning_beeps(self.media.get_output_audio_samplerate())
+
+    def play(self):
+        self.media.push_audio_sample(self.samples)
+
+    def close(self):
+        self.media.stop_playing()
+
+
+def make_speaker(head):
+    """The Reachy's speaker, or None (any other backend, or no audio): the page then plays the warning."""
+    mini = getattr(head, "mini", None)
+    if mini is None or getattr(mini.media, "audio", None) is None:
+        return None
+    try:
+        return ReachySpeaker(mini)
+    except Exception as exc:
+        print(f"warning: the Reachy's speaker isn't available ({exc}); the laptop will play the audio warning", flush=True)
+        return None
+
+
 def make_reachy_backends():
     from reachy_mini import ReachyMini
     from camera import CameraExposure   # src/reachy/camera.py
