@@ -26,26 +26,25 @@ screen is hard. Users' eyes are usually fully occupied by the video, so they hav
 anything else on the screen.
 
 This concept introduces an area to improve the human-robotic interaction of a teleportation system: 
-how can the system communication collisions? Doing this well is hard for three reasons. First, the warning
- has to come early: with camera and wireless delays and the robot's own braking distance, a warning issued at
-contact arrives after it can help, so the system must predict collisions from the robot's tracked
-position and motion. Second, the warning has to reach a person whose visual attention is already
+how can the system communication collisions? Doing this well is hard for three reasons. First, the robot
+ has to be stopped early: with camera and wireless delays and the robot's own braking distance, a stop issued at
+the wall arrives too late, so the system must act on the robot's tracked position and motion. Second, the warning has to reach a person whose visual attention is already
 taken by the video, so a visual warning competes with the very task it is supposed to help.
-Third, the virtual walls must line up with the real floor in the camera's perspective, which requires
-calibrating the camera geometry from the scene itself.
+Third, nothing physical stops the robot at a virtual wall, so the system itself must keep the robot
+from crossing walls that exist only in the video.
 
 We built a system in which a Reachy Mini robot watches a Sphero BOLT on the floor and draws a maze
-onto its camera view, anchored to the floor in real units. Participants drive the Sphero through the
-maze with a game controller. The system keeps the Sphero out of the virtual walls and, when a command
-would have driven it into one, warns the participant. \textbf{The one new thing we do is compare two
+over its camera view of the floor. Participants drive the Sphero through the maze with a game
+controller. The system keeps the Sphero out of the virtual walls and, when the participant pushes it
+against one, warns the participant. \textbf{The one new thing we do is compare two
 non-visual warnings for virtual walls, a haptic vibration of the controller and an audio tone, against
 no warning, while holding the robot's collision avoidance identical across conditions}, so that any
 difference in wall hits or enjoyment comes from the warning alone. We expect the haptic warning to
 work best because it arrives through the hand that is already issuing the command.
 
 The most interesting aspect of the project is that the maze exists only in the video, yet it behaves
-like a physical one: the walls are drawn in correct perspective on the floor, the robot slows and
-slides along them as if they were solid, and the participant is warned before touching them. This
+like a physical one: the walls are drawn over the live video of the floor, the robot stops at them
+and slides along them as if they were solid, and the participant is warned when pushing against them. This
 lets us study collision warnings for robot navigation with inexpensive hardware and a maze that can be
 changed in software, and it raises a question that matters for any augmented reality (AR) robot interface: 
 how should a system tell a person about obstacles that only it can see?
@@ -106,43 +105,49 @@ robot's camera, a toy robot, and a standard game controller.
 \label{sec:methodology}
 
 We built a system that overlays a maze on live video of a Sphero BOLT robot. The video comes from
-the head camera of a Reachy Mini robot, and the maze is drawn on the floor at a scale set by the
-Sphero's size. In a within-participants study, participants used a game controller to guide the
-Sphero through the maze. When the system predicted that a command would drive the Sphero into a
-wall, it warned the participant with one of two signals: haptic (a vibration in the controller) or
-audio (a tone from the laptop). As a baseline, participants also completed a trial with no warnings.
+the head camera of a Reachy Mini robot, and the maze is drawn over the part of the image that shows
+the floor. In a within-participants study, participants used a game controller to guide the Sphero
+through the maze. The system stopped the Sphero at the virtual walls, and when the participant pushed
+it against a wall, it warned them with one of two signals: haptic (a vibration in the controller) or
+audio (beeps from the Reachy Mini's speaker). As a baseline, participants also completed a trial with
+no warnings.
 
-We hypothesized that participants would hit fewer walls (H1) and enjoy the task more (H2) with
-haptic warnings than with audio warnings or no warnings. We expected haptic warnings to work best
-because they arrive through the controller participants are already holding, so they are tied
-directly to the action being warned about. Without warnings, participants would have no sign of an
-upcoming collision until it happened.
+We hypothesized that participants would bump into the walls less often (H1) and enjoy the task more
+(H2) with haptic warnings than with audio warnings or no warnings. We expected haptic warnings to work
+best because they arrive through the controller participants are already holding, so they are tied
+directly to the action being warned about. Without warnings, the only sign that the Sphero had reached
+a wall was seeing it stop in the video.
 
 \subsection{Hardware and Software}
 \label{sec:hardware}
 
-\textbf{Robot.} We used a Reachy Mini Lite (Pollen Robotics), a small desktop non-humanoid robot
+\textbf{Reachy.} We used a Reachy Mini Lite (Pollen Robotics), a small desktop non-humanoid robot
 connected to the host computer over USB. The robot has a head mounted on a six-degree-of-freedom
 platform, a rotating body base, and two antennas, and stands about 28\,cm tall and 16\,cm wide. Its
 head carries a forward-facing wide-angle camera ($1920 \times 1080$ frames), which was the system's
-only vision sensor; the Reachy Mini's role in the study was to provide this view. Its head was
-pitched down by $\phi = 26^\circ$ and shifted 3\,mm back along its forward axis, so that the camera
-viewed the whole maze without the head pressing against the robot's front section. The camera was
-about $h = 61$\,cm above the floor and $D = 122$\,cm from the Sphero's starting area
-(Figure~\ref{fig:setup}). The head was not moved during trials, because the maze was anchored to
-the floor and any camera movement would require a new calibration (Section~\ref{sec:maze}).
+only vision sensor, and a speaker, which played the audio warning. Its head was pitched down by
+$\phi = 26^\circ$ and shifted 3\,mm back along its forward axis, so that the camera viewed the whole
+maze without the head pressing against the robot's front section. The camera was about $h = 61$\,cm
+above the floor and $D = 122$\,cm from the Sphero's starting area (Figure~\ref{fig:setup}). Lens
+distortion was removed from every frame using the camera's factory calibration. The head was not moved
+during trials, because the maze was fixed in the image and moving the camera would have moved it
+across the floor.
 
 \textbf{Sphero.} The participants drove a Sphero BOLT, a 73\,mm spherical robot with internal
-motors, controlled over Bluetooth Low Energy. It was sent a heading and a speed 10 times per second
-and kept rolling until the next command.
+motors, controlled over Bluetooth Low Energy. It was sent a heading and a speed whenever the command
+changed, at most 15 times per second, and kept rolling until the next command. It was stopped if the
+controller input stopped arriving for 0.5\,s.
 
 \textbf{Software.} The system ran on a MacBook Pro (Apple M1 Pro, macOS 15.2) with Python 3.12.6.
 The Reachy Mini daemon, a background process that connects to the robot over USB, provided the
-camera stream and head control; our program connected to it through the Reachy Mini SDK (v1.14.0).
-The Sphero was controlled with the \texttt{spherov2} library (v0.12.1), and image processing used
-OpenCV. The experimenter and the participant used a web page served by the program, which showed the
-video with the maze, read the game controller, played the warnings, guided the experimenter through
-each session, and presented the questionnaires. Setup instructions are in the repository README.
+camera stream, the speaker, and head control; our program connected to it through the Reachy Mini SDK
+(v1.14.0). The Sphero was controlled with the \texttt{spherov2} library (v0.12.1), and image
+processing used OpenCV. The experimenter and the participant used a web page served by the program,
+which showed the video with the maze, read the game controller, triggered the controller's vibration,
+guided the experimenter through each session, and presented the questionnaires. To make the floor and
+the Sphero easier to see, the video shown on the page was brightened (gamma 1.6) and its contrast
+(1.2$\times$) and saturation (1.4$\times$) were increased; tracking used the unmodified frames. Setup
+instructions are in the repository README.
 
 \begin{figure}[t]
 \begin{center}
@@ -163,171 +168,155 @@ the Sphero's position, looking back at the Reachy Mini.}
 \end{center}
 \end{figure}
 
-\subsection{Mazes and Calibration}
+\subsection{Mazes}
 \label{sec:maze}
 
 \textbf{Mazes.} Three mazes of $6 \times 6$ cells were generated once with a standard perfect-maze
 algorithm (exactly one path between any two cells) and then fixed, so every participant saw the same
-walls. Each maze had an entrance gap in the far wall at the left and an exit gap in the near wall at
-the right.
+walls. They were chosen from 20{,}000 random candidates to be equally difficult: each has a solution
+path of 23 cells with 14 turns, 3 decision points, and 4 dead ends. Each maze had an entrance gap in
+the far wall at the left and an exit gap in the near wall at the right.
 
-\textbf{Calibration.} During setup, the experimenter placed a printed ArUco marker
-(Figure~\ref{fig:aruco}) flat on the floor in the camera's view, and OpenCV located its four corners
-with sub-pixel accuracy. Lens distortion was removed from every frame using the camera's factory
-calibration, which also gave its focal length $f$. The camera was modelled as a pinhole without
-roll, with its principal point at the image center. Its pitch and height, together with the marker's
-position and rotation on the floor, were fitted to the four corners by Levenberg--Marquardt (five
-unknowns, eight measured coordinates). The fit gave a homography $\mathbf{H}$ from floor coordinates
-in millimetres to image pixels:
-\begin{equation}
-  \lambda \begin{pmatrix} u \\ v \\ 1 \end{pmatrix} = \mathbf{H} \begin{pmatrix} x \\ y \\ 1 \end{pmatrix}.
-\end{equation}
+\textbf{Drawing.} The maze was drawn flat over the video as a square whose side was 80\% of the image
+height, centered in the image, so each cell was 144 pixels wide (Figure~\ref{fig:screenshot}). Walls
+were drawn in green, 6\% of a cell thick. The maze was not projected onto the floor in perspective:
+because the camera looked down at an angle, cells near the top of the image covered more floor than
+cells near the bottom. The camera, and so the maze, stayed in the same place for every participant.
+All of the wall logic below works in image pixels. \todo{measure the maze's size on the floor}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.35\linewidth]{figures/aruco_marker.png}
-\caption{The ArUco marker (4$\times$4 dictionary, id~0) used to calibrate the camera. Its black
-square measured 123\,mm per side.}
-\label{fig:aruco}
-\end{figure}
-
-\textbf{Scaling and drawing.} Each cell was $k$ Sphero diameters wide on the floor, $s = k\,d_S$,
-with $d_S = 73$\,mm and $k = 3.5$ ($s = 255.5$\,mm), so a maze covered about 1.53\,m square. The maze
-was centred left--right on the marker, with its near edge at the marker's far edge, so it lay in the
-same place on the floor for every participant. Each wall was drawn by projecting its end points
-through $\mathbf{H}$, so the maze appeared in correct perspective over the video
-(Figure~\ref{fig:screenshot}).
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=0.9\linewidth]{figures/maze_overlay.jpg}
-\caption{The view shown to participants: the Reachy Mini's camera image with the maze drawn on the
-floor in green, and the Sphero BOLT at the maze entrance. \todo{replace with a screenshot of the
-current system (key P in the web interface)}}
+\includegraphics[width=0.9\linewidth]{figures/maze_overlay.png}
+\caption{The view shown to participants: the Reachy Mini's camera image with the maze drawn in green, 
+with the Sphero BOLT detected in the maze in blue.}
 \label{fig:screenshot}
 \end{figure}
 
 \subsection{Sphero Control and Warnings}
 \label{sec:control}
 
-\textbf{Tracking.} When the Sphero connected, its LED was set to magenta, and the system found it
-in each camera frame by color, about 15 times per second. The image point where the ball touched the
-floor was mapped onto the floor with $\mathbf{H}^{-1}$, giving the Sphero's position $\mathbf{p}$ in
-millimetres, the same frame as the maze walls. Its velocity $\tilde{\mathbf{v}}$ was estimated from
-successive positions. After connecting, the experimenter ran a short aiming roll, so that pushing the
-stick up drove the Sphero away from the camera regardless of which way it had faced; during trials,
-the heading was further corrected from the direction in which the camera saw it roll.
+\textbf{Tracking.} When the Sphero connected, its LED was set to red, and the system found it in each
+camera frame by color, 15 times per second, giving its position $\mathbf{p}$ in image pixels. Its
+velocity $\tilde{\mathbf{v}}$ was estimated from successive positions. If the
+camera lost the Sphero for more than 0.5\,s during a trial, the Sphero was stopped until it was seen
+again. After connecting, the experimenter ran a short aiming roll, so that pushing the stick up drove
+the Sphero up the screen regardless of which way it had faced. During trials, whenever the Sphero had
+driven straight for a moment, its aim was corrected by half the difference between the commanded
+direction and the direction in which the camera saw it roll.
 
-\textbf{Wall rule.} The controller's left stick was converted to a heading $\theta$ and a speed $v$
-(at most 35 of the BOLT's 255). Commanded speed was converted to floor speed with a constant
-$c = 7$\,mm/s per unit, measured from logged runs, so a command corresponded to the floor velocity
-$\mathbf{v} = c\,v\,\mathbf{u}(\theta)$, where $\mathbf{u}(\theta)$ is the unit vector for heading
-$\theta$ on the floor. To allow for the camera and Bluetooth delays and for braking, the system
-looked $T = 0.7$\,s ahead, to the predicted position $\hat{\mathbf{p}} = \mathbf{p} + T\,\tilde{\mathbf{v}}$.
-For each wall, with distance $\delta$ from $\hat{\mathbf{p}}$ and unit normal $\mathbf{n}$ pointing
-toward the Sphero, a command could approach the wall only as fast as the Sphero could still stop
-before it:
+\textbf{Wall rule.} The controller's left stick was converted to a heading $\theta$, with unit
+direction $\mathbf{u}(\theta)$ on the screen, and a speed between 22 and 35 of the BOLT's 255. The
+system kept track of which cell the Sphero was in, and moved it to a neighboring cell only through an
+open side, so it could never be counted on the far side of a wall. For each wall of the current cell,
+with unit normal $\mathbf{n}$ pointing from the Sphero toward the wall and gap $g$ between the
+Sphero's center and the wall's center line, the wall counted as near when
 \begin{equation}
-  -\mathbf{n} \cdot \mathbf{v} \;\le\; \frac{\max(\delta - r_c,\, 0)}{T},
+  g \;<\; b + T \max\!\left(0,\; \tilde{\mathbf{v}} \cdot \mathbf{n}\right),
 \end{equation}
-where $r_c \approx 59$\,mm is the Sphero's radius plus half the drawn wall and a 15\,mm margin.
-Motion along a wall was never limited. When a command broke this rule, its component toward the wall
-was removed, so the Sphero slowed to a stop when driven straight at a wall and slid along it when
-driven at an angle; it could not be pushed through a wall.
+where $b \approx 58$\,px is 0.3 of a cell (about the Sphero's radius) plus half the wall's thickness
+and a 10\,px margin, and $T = 0.5$\,s allows for the camera and Bluetooth delays and the Sphero's
+braking, so a Sphero moving toward a wall was stopped sooner. For each near wall, the system compared
+the command with the wall through $a = \mathbf{u}(\theta) \cdot \mathbf{n}$. If the Sphero was
+already rolling toward the wall (faster than 30\,px/s) or its center had crossed the wall line, it was
+stopped unless the stick pointed back away from the wall ($a \le -0.5$). Otherwise the part of the
+command pointing into the wall was removed, so the Sphero slid along the wall when driven at an angle,
+and stopped when driven almost straight at it (less than 30\% of the command left). The Sphero could
+not be driven through a wall.
 
-\textbf{Warnings.} A command that the wall rule had to change was logged as a predicted wall hit.
-At the onset of each one, at most once every 0.75\,s, the participant received the condition's
-signal: a 250\,ms vibration of both controller motors at 80\% strength (haptic), a 250\,ms, 880\,Hz
-tone from the laptop (audio), or nothing (baseline).
+\textbf{Bumps and warnings.} The amount by which the stick pushed into a near wall, $a$ (from 0 to 1),
+defined a \emph{bump}. A bump began when $a$ rose above 0.5 and ended when it fell below 0.2, so
+holding the stick against a wall counted as one bump, and the participant had to ease off before
+another could start. At the start of each bump, the participant received the condition's signal: a
+250\,ms vibration of both controller motors at 80\% strength (haptic); three 110\,ms, 1000\,Hz beeps
+70\,ms apart, like a car reversing, from the Reachy Mini's speaker (audio); or nothing (baseline). If
+the Reachy's speaker failed, the laptop played the beeps instead.
 
 \subsection{Experimental Design}
 \label{sec:study}
 
 The study used a within-participants design with one independent variable, \textit{warning type},
-with three levels: haptic, audio, and baseline. The wall rule and the prediction of wall hits were
+with three levels: haptic, audio, and baseline. The wall rule and the detection of bumps were
 identical in every condition, so the conditions differed only in the signal, and participants still
 had to find their own way through the maze.
 
 \paragraph{Apparatus.} Participants sat at a table with the laptop and a game controller and drove
 by watching the video on the laptop screen, since the maze existed only in the video.
 
-\paragraph{Assignment and counterbalancing.} Each participant first completed a practice round
-without warnings. The three conditions then followed in one of the six possible orders, assigned in
-rotation, so that across every six participants each condition appeared equally often in each
-position and directly followed each other condition equally often. Round $n$ used maze $n$, and the
-practice round used maze 3.
+\paragraph{Assignment and counterbalancing.} Every participant completed the baseline first, so that
+their round without warnings came before they had experienced either warning. The two warnings
+followed in alternating order across participants (baseline--haptic--audio or
+baseline--audio--haptic), so each warning came second for half of the participants. Round $n$ used
+maze $n$. As a result, the haptic and audio conditions are counterbalanced against each other, but
+the baseline was always the first round and always maze 1, so differences between the baseline and
+either warning may partly reflect learning to drive the Sphero.
 
 \paragraph{Procedure.} Participants gave informed consent and completed a pre-study questionnaire
-(age, gender, handedness, hearing and touch difficulties, and experience with video games,
-remote-controlled toys and social robots, and attitude toward robots). The experimenter explained the
-task: drive the Sphero from one gap of the maze to the other as quickly as possible, staying between
-the green walls. Before each round, the experimenter read aloud a one-sentence description of its
-warning (for example, ``You will feel a vibration when the sphero gets close to a wall'') and placed
-the Sphero at the gap where the previous trial had ended, so successive trials ran in alternating
-directions. Each trial lasted at most 60\,s and ended early when the Sphero left through the opposite
-gap. After each of the three study rounds, participants completed a short questionnaire about that
-round; after all rounds, they completed a final questionnaire (Section~\ref{sec:measures}).
+(age, gender, hearing and touch difficulties, experience with video games, remote-controlled toys and
+social robots, and attitude toward robots). The experimenter explained the task: drive the Sphero from
+one gap of the maze to the other as quickly as possible, staying between the green walls. Before each
+round, the experimenter read aloud a one-sentence description of its warning (for example, ``You will
+feel a vibration when the sphero gets close to a wall'') and placed the Sphero at the gap where the
+previous trial had ended, so successive trials ran in alternating directions. Each trial lasted at
+most 60\,s and ended early when the Sphero left the maze through the opposite gap. After each round,
+participants completed a short questionnaire about that round; after all rounds, they completed a
+final questionnaire (Section~\ref{sec:measures}).
 
 \subsection{Measures}
 \label{sec:measures}
 
-\textbf{Performance.} The system logged the Sphero's position five times per second, every stick
-command, every predicted wall hit, and every wall contact. A wall contact was counted when the
-tracked Sphero touched a drawn wall, and counted once until it was at least 5\,mm clear again. For
-each trial we derived the number of wall contacts; whether the Sphero reached the exit within 60\,s,
-and the time taken; for trials that timed out, progress toward the exit (the reduction in maze path
-distance to the exit); and, for each predicted wall hit, whether the participant heeded it, defined as
-the stick no longer being limited by the wall rule within 1\,s and without a wall contact.
+\textbf{Performance.} The system logged the Sphero's position and cell five times per second, every
+stick command together with the command actually sent after the wall rule, every bump, and whether
+each warning played. For each trial we derived the number of bumps; whether the Sphero reached the
+exit within 60\,s, and the time taken; and, for trials that timed out, progress toward the exit (the
+reduction in maze path distance to the exit, from the logged cells).
 
-\textbf{Questionnaires.} After each study round, participants rated seven enjoyment statements
-(two reverse-scored), five statements about the warning (whether they noticed it, understood it, were
-helped by it to avoid walls, found it annoying, and felt that the robot was reacting to them), overall
-enjoyment (0--10), and mental demand (1--7), and could comment on the warning. We used the mean of the
-enjoyment items as the enjoyment score and the mean of the first three warning items as the
+\textbf{Questionnaires.} After each round, participants rated seven enjoyment statements (two
+reverse-scored, two about the warning), five statements about the warning (whether they noticed it,
+understood it, were helped by it to avoid walls, found it annoying, and felt that the robot was
+reacting to them), overall enjoyment (0--10), and mental demand (1--7), and could comment on the
+warning. After the baseline round, the questionnaire told participants to answer 4 (Neutral) to any
+question about the warning, since there was none. We used the mean of the five enjoyment items that do
+not mention the warning as the enjoyment score, and the mean of the first three warning items as the
 feedback-quality score. The final questionnaire asked participants to rank the three conditions from
 most to least enjoyable, to choose which warning they would use for one more maze and which most
 helped them avoid walls, to explain their top and bottom choices, and whether the order of the rounds
-affected their enjoyment. The experimenter also logged the surface, the time, and the number of wall
-contacts for each round.
+affected their enjoyment.
 
 \subsection{Participants}
 \label{sec:participants}
 
 We recruited 12 participants with varying prior experience with robots, as reported in the pre-study
-questionnaire. Each participant completed the practice round and all three conditions.
-\todo{confirm the final number; it should be a multiple of six for complete counterbalancing}
+questionnaire. Each participant completed all three conditions.
+\todo{confirm the final number; it should be even, so both orders are used equally}
 
 \subsection{Data Analysis}
 \label{sec:data-analysis}
 
-Each participant's three study trials were treated as repeated measures, with warning type
-(haptic, audio, baseline) as the within-participants factor; the practice trial was not analysed.
-Because wall-contact counts and rating scales were unlikely to be normally distributed with 12
-participants, we used non-parametric tests throughout. All tests were two-sided with
-$\alpha = 0.05$, pairwise comparisons were corrected with the Holm--Bonferroni method, and analyses
-were run in Python with pandas, SciPy, and Pingouin.
+Each participant's three trials were treated as repeated measures, with warning type (haptic, audio,
+baseline) as the within-participants factor. Because bump counts and rating scales were unlikely to
+be normally distributed with 12 participants, we used non-parametric tests throughout. All tests were
+two-sided with $\alpha = 0.05$, pairwise comparisons were corrected with the Holm--Bonferroni method,
+and analyses were run in Python with pandas, SciPy, and Pingouin.
 
-\paragraph{Navigation performance (H1).} The primary measure was the number of wall contacts per
-trial. We compared the three conditions with a Friedman test, reporting Kendall's $W$, followed by
-Wilcoxon signed-rank tests of haptic versus audio and haptic versus baseline (the comparisons in H1)
-and audio versus baseline, reporting the matched-pairs rank-biserial correlation $r$. The share of
-predicted wall hits that each participant heeded was compared in the same way; in the baseline, the
-same predictions were logged without a signal, so its share is the rate at which participants
-avoided a predicted hit on their own. Completion within 60\,s was compared with Cochran's $Q$ test,
-and time to exit and progress toward the exit were summarized per condition for completed and
-timed-out trials.
+\paragraph{Navigation performance (H1).} The primary measure was the number of bumps per trial. We
+compared the three conditions with a Friedman test, reporting Kendall's $W$, followed by Wilcoxon
+signed-rank tests of haptic versus audio and haptic versus baseline (the comparisons in H1) and audio
+versus baseline, reporting the matched-pairs rank-biserial correlation $r$. Completion within 60\,s
+was compared with Cochran's $Q$ test, and time to exit and progress toward the exit were summarized
+per condition for completed and timed-out trials.
 
 \paragraph{Enjoyment and preference (H2).} Enjoyment scores were compared across the three
 conditions with a Friedman test, followed by Wilcoxon signed-rank tests of haptic versus audio and
 haptic versus baseline. The final enjoyment rankings were analysed in the same way, and we report how
 many participants ranked each condition first. Feedback-quality scores, which concern a warning, were
-compared between haptic and audio with a Wilcoxon signed-rank test. Open-ended answers were grouped
-into recurring themes.
+compared only between haptic and audio, with a Wilcoxon signed-rank test. Open-ended answers were
+grouped into recurring themes.
 
-\paragraph{Practice effects and hot spots.} Counterbalancing spread practice effects evenly across
-conditions; to check their size, we compared wall contacts across trial positions (first to third)
-with a Friedman test. Wall contacts per maze cell were pooled across participants and drawn as a heat
-map for each maze.
+\paragraph{Order effects and hot spots.} To check whether the order of the two warnings mattered, we
+compared the haptic-minus-audio difference in bumps and in enjoyment between the two order groups with
+a Mann--Whitney $U$ test. Because the baseline always came first, its comparisons with the warnings
+are interpreted with this in mind (Section~\ref{sec:study}). Bumps per maze cell were pooled across
+participants and drawn as a heat map for each maze.
 
 \paragraph{Exclusions.} Trials in which the Bluetooth connection dropped or the camera lost the
 Sphero were excluded from the performance measures. Participants with an excluded trial were left out
