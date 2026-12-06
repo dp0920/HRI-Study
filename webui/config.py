@@ -9,7 +9,7 @@ MAZE_FRAC = 0.8
 WALL_FRAC = 0.06               # wall thickness as a fraction of the cell width
 SPHERO_FRAC = 0.3
 STOP_MARGIN_PX = 10
-STOP_DELAY_S = 0.3
+STOP_DELAY_S = 0.5
 ROLLING_IN_PX_S = 30
 
 # I/O

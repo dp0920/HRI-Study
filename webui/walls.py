@@ -21,13 +21,14 @@ def has_wall(maze, cell, side):
     return 0 <= r < maze.rows and 0 <= j <= maze.cols and maze.v[r][j]
 
 
-def next_cell(maze, cell, seen):
-    """The Sphero's cell once the camera sees it in `seen`. Through a wall it stays put, even if it rolled over the line."""
+def next_cell(maze, box, cell, x, y):
+    """The Sphero's cell once the camera sees it at (x, y)."""
+    seen = cell_of(box, x, y)
     if cell is None or seen == cell:
         return seen
     dr, dc = seen[0] - cell[0], seen[1] - cell[1]
-    if abs(dr) > 1 or abs(dc) > 1:                      # the tracker lost it and found it elsewhere
-        return seen
+    if abs(dr) > 1 or abs(dc) > 1:                      # a jump while tracked is a glitch; losing it resets the cell
+        return cell
     sides = [s for s, (sr, sc) in STEPS.items() if (sr and sr == dr) or (sc and sc == dc)]
 
     def through(start, side):
@@ -37,14 +38,16 @@ def next_cell(maze, cell, seen):
         return start[0] + STEPS[side][0], start[1] + STEPS[side][1]
     if len(sides) == 1:
         return seen if through(cell, sides[0]) else cell
-    a, b = sides                                         # diagonal: either route around the corner must be open
-    if (through(cell, a) and through(step(cell, a), b)) or (through(cell, b) and through(step(cell, b), a)):
+    a, b = sides                                         # diagonal: only right at the corner, with a route around it open
+    corner = (box.x0 + max(cell[1], seen[1]) * box.cell, box.y0 + max(cell[0], seen[0]) * box.cell)
+    at_corner = math.dist((x, y), corner) < box.cell / 4
+    if at_corner and ((through(cell, a) and through(step(cell, a), b)) or (through(cell, b) and through(step(cell, b), a))):
         return seen
     return cell
 
 
 def walls_ahead(maze, box, cell, x, y, vel):
-    """The normals of the cell's walls the Sphero is too close to. Moving toward a wall makes it stop sooner."""
+    """(normal, gap) for each of the cell's walls the Sphero is too close to. Moving toward a wall makes it stop sooner."""
     r, c = cell
     left, top = box.x0 + c * box.cell, box.y0 + r * box.cell
     gaps = {"up": y - top, "down": top + box.cell - y, "left": x - left, "right": left + box.cell - x}
@@ -54,20 +57,20 @@ def walls_ahead(maze, box, cell, x, y, vel):
         n = NORMALS[side]
         toward = max(0.0, vel[0] * n[0] + vel[1] * n[1])     # px/s toward this wall
         if gap < base + toward * config.STOP_DELAY_S and has_wall(maze, cell, side):
-            near.append(n)
+            near.append((n, gap))
     return near
 
 
-def block(heading, speed, normals, vel):
-    """Remove the part of the drive that points into a wall: head-on it stops, at an angle it slides along.
-    It also stops if the camera sees it rolling into a wall, unless the stick points away. Returns (heading, speed, push)."""
+def block(heading, speed, near, vel):
+    """Remove the part of the drive that points into a wall."""
     if heading is None or not speed:
         return heading, speed, 0.0
     dx, dy = math.sin(math.radians(heading)), -math.cos(math.radians(heading))   # screen y points down
     push = 0.0
-    for nx, ny in normals:
+    for (nx, ny), gap in near:
         into = dx * nx + dy * ny
-        if vel[0] * nx + vel[1] * ny > config.ROLLING_IN_PX_S and into > -0.5:
+        rolling_in = vel[0] * nx + vel[1] * ny > config.ROLLING_IN_PX_S
+        if (rolling_in or gap < 0) and into > -0.5:
             return None, 0, max(push, into)
         if into > 0:
             push = max(push, into)

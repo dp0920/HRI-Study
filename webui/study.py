@@ -16,7 +16,8 @@ PUSH_START, PUSH_END = 0.5, 0.2   # how hard the stick pushes into a wall (0-1) 
 GOAL_ROUTES = {"near": "far-left to near-right", "far": "near-right to far-left"}
 
 FIELDS = ["wall_time", "t", "participant", "trial", "condition", "maze", "event",
-          "x_px", "y_px", "heading", "speed", "stick_x", "stick_y", "note"]
+          "x_px", "y_px", "heading", "speed", "stick_x", "stick_y", "drive_heading", "drive_speed", "cell",
+          "aim_offset", "note"]
 
 
 class TrialLog:
@@ -173,7 +174,7 @@ class Study:
         if not ok:
             self.log.emit(f"The {kind} warning didn't play: {note}", "warn")
 
-    # ---- the loop ----
+    # the loop
     def start(self):
         threading.Thread(target=self._run, daemon=True).start()
 
@@ -237,7 +238,7 @@ class Study:
             inst = ((p[0] - self._last[1][0]) / dt, (p[1] - self._last[1][1]) / dt)
             self.vel = ((inst[0] + self.vel[0]) / 2, (inst[1] + self.vel[1]) / 2)    # lightly smoothed
         self._last = (now, p)
-        self.cell = walls.next_cell(self.state.maze, self.cell, walls.cell_of(self.state.box, *p))
+        self.cell = walls.next_cell(self.state.maze, self.state.box, self.cell, *p)
         self._correct_aim(now, p)
 
     def _correct_aim(self, now, p):
@@ -346,5 +347,8 @@ class Study:
             "x_px": "" if p is None else round(p[0], 1), "y_px": "" if p is None else round(p[1], 1),
             "heading": self.heading if self.speed else "", "speed": self.speed,
             "stick_x": "" if stick is None else round(stick[0], 3),
-            "stick_y": "" if stick is None else round(stick[1], 3), "note": note,
+            "stick_y": "" if stick is None else round(stick[1], 3),
+            "drive_heading": "" if self.driving[0] is None else self.driving[0], "drive_speed": self.driving[1],
+            "cell": "" if self.cell is None else f"{self.cell[0]}:{self.cell[1]}",
+            "aim_offset": getattr(self.sphero, "aim_offset", ""), "note": note,
         })
