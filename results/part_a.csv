@@ -1,0 +1,8 @@
+submitted_at,participant,order,age,gender,hand,hearing,touch,games,rc,social_robot,robots
+2026-12-05T16:31:38,P20261205-1628,1,35–44,Male,Left,No,No,Weekly,Many times,"Yes, many times",7
+2026-12-05T16:40:15,P20261205-1638,2,18–24,,Both,No,No,Weekly,Many times,"Yes, many times",6
+2026-12-05T16:49:14,P20261205-1647,1,18–24,female,Left,No,No,Never,Many times,"Yes, many times",7
+2026-12-05T16:58:07,P20261205-1655,2,18–24,male,Both,No,No,Never,Once or twice,No,4
+2026-12-05T17:06:34,P20261205-1704,1,18–24,male,Right,No,No,Daily,Once or twice,No,4
+2026-12-05T17:17:02,P20261205-1716,2,18–24,male,Right,No,No,Monthly,Once or twice,No,5
+2026-12-05T17:26:12,P20261205-1725,1,18–24,female,Right,No,No,Less than once a month,Once or twice,No,6
