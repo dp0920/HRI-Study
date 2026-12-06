@@ -25,8 +25,9 @@ search-and-rescue robots, drones, and increasingly toy and educational robots. D
 screen is hard. Users' eyes are usually fully occupied by the video, so they have little attention left for
 anything else on the screen.
 
-This concept introduces an area to improve the human-robotic interaction of a teleportation system: how can the system communication collisions? Doing this well is hard for three reasons. First, the warning has to come
-early: with camera and wireless delays and the robot's own braking distance, a warning issued at
+This concept introduces an area to improve the human-robotic interaction of a teleportation system: 
+how can the system communication collisions? Doing this well is hard for three reasons. First, the warning
+ has to come early: with camera and wireless delays and the robot's own braking distance, a warning issued at
 contact arrives after it can help, so the system must predict collisions from the robot's tracked
 position and motion. Second, the warning has to reach a person whose visual attention is already
 taken by the video, so a visual warning competes with the very task it is supposed to help.
@@ -46,8 +47,8 @@ The most interesting aspect of the project is that the maze exists only in the v
 like a physical one: the walls are drawn in correct perspective on the floor, the robot slows and
 slides along them as if they were solid, and the participant is warned before touching them. This
 lets us study collision warnings for robot navigation with inexpensive hardware and a maze that can be
-changed in software, and it raises a question that matters for any AR robot interface: how should a
-system tell a person about obstacles that only it can see?
+changed in software, and it raises a question that matters for any augmented reality (AR) robot interface: 
+how should a system tell a person about obstacles that only it can see?
 
 \section{Background}
 \label{sec:background}
@@ -93,11 +94,6 @@ they measure reaction time rather than how pleasant the interaction is. Our sett
 respects: the obstacles are virtual walls in an AR view of a robot, and the task is a game, so we
 measure enjoyment alongside wall hits.
 
-\textbf{Camera calibration from fiducial markers.} To anchor the maze to the floor we use an ArUco
-marker, a square binary fiducial designed to be detected reliably and with few false
-positives~\cite{garrido2014automatic}. Fiducial markers are a standard way to register AR content to a
-scene; we use a single marker of known size to fit a floor-plane camera model, so that the maze is
-drawn at a known scale in millimetres and the robot's tracked position is measured in the same units.
 
 \textbf{Our contribution.} Prior work has shown that AR helps operators keep their attention on a
 robot, that constraints such as virtual fixtures reduce collisions, and that tactile warnings speed
@@ -351,11 +347,6 @@ a meta-analysis.
 A.~D. Dragan and S.~S. Srinivasa.
 \newblock A policy-blending formalism for shared control.
 \newblock \emph{International Journal of Robotics Research}, 32(7):790--805, 2013.
-
-\bibitem{garrido2014automatic}
-S.~Garrido-Jurado, R.~Mu\~noz-Salinas, F.~J. Madrid-Cuevas, and M.~J. Mar\'in-Jim\'enez.
-\newblock Automatic generation and detection of highly reliable fiducial markers under occlusion.
-\newblock \emph{Pattern Recognition}, 47(6):2280--2292, 2014.
 
 \bibitem{hedayati2018improving}
 H.~Hedayati, M.~Walker, and D.~Szafir.
