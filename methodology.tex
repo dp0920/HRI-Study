@@ -52,54 +52,27 @@ how should a system tell a person about obstacles that only it can see?
 \section{Background}
 \label{sec:background}
 
-\textbf{AR interfaces for robots.} Mixed and augmented reality have become a major approach to
-human--robot interaction; Walker et al.\ surveyed 175 papers and proposed a taxonomy of the virtual
-design elements such systems use~\cite{walker2023vamr}. A recurring motivation is attention. In a study
-of collocated drone teleoperation, Hedayati et al.\ found that shifting attention between the robot
-and a separate screen significantly increased crashes, and that AR visual feedback could reduce
-them~\cite{hedayati2018improving}. Most of this work uses AR to show the operator information about
-the real environment or the robot's state. In our system the AR content defines the environment
-itself: the maze walls are the obstacles, and they exist only in the video. Our participants also
-watched a laptop screen rather than a head-mounted display, so their visual attention was tied to the
-video, which is the situation in which non-visual warnings should matter most.
+Our work sits between three areas: augmented reality for robot interfaces, haptic and other assistance for people steering a robot remotely, and research on which sensory channel makes the best warning. We take them in turn and end each with how our study relates to it.
 
-\textbf{Virtual fixtures and shared control.} Rosenberg introduced virtual fixtures, software-generated
-perceptual overlays that guide or constrain an operator's motion in telemanipulation, and showed that
-they improve operator performance~\cite{rosenberg1993virtual}. Shared control generalizes the idea:
-Dragan and Srinivasa formalized assistance as blending the user's input with the robot's prediction
-of what the user wants, and found that the right amount of assistance depends on context~\cite{dragan2013policy}.
-Our wall rule is a virtual fixture of this kind: it removes the part of each command that would drive
-the Sphero into a wall too fast to stop. Prior work typically varies the assistance itself and
-measures its effect. We do the opposite: the assistance is fixed and identical in every condition,
-and only the warning that accompanies it changes.
+\textbf{Augmented reality for robots.}
+Suzuki et al.~\cite{suzuki2022ar} surveyed 460 papers on augmented reality in robotics and organized them along eight dimensions, among them the approach to augmenting reality, the purpose, the kind of information shown, the interaction technique, and the evaluation strategy. They group the placement of AR hardware as on-body (head-mounted or handheld displays), on-environment (projection or surface displays), and on-robot, and they list improving safety as one purpose, for example with virtual barriers and bounding boxes that help people avoid unexpected collisions with a robot. That work is mostly about a person's safety around a robot; ours is about steering a robot, with the walls shown only in the video. Nearer to our platform, Prattic\`o et al.~\cite{prattico2019floor} used floor projection with a Sphero 2.0 in a mixed-reality game with ten game modes. In a preliminary study with 15 volunteers who played a mode with the physical robot and a mode with only a projected robot, 14 preferred the physical robot, and they saw its behavior as more lifelike. Their question was the robot's role in the game; ours is how a participant steers it and what warns them. Our overlay differs in two ways: it is drawn on a screen over a video, not projected onto the floor, and the video comes from the camera of a second robot, the Reachy Mini.
+Walker et al.~\cite{walker2023vamr} surveyed 175 papers on virtual, augmented, and mixed reality for human--robot interaction and proposed a taxonomy of the virtual design elements such systems use. A recurring motivation is attention: in a study of collocated drone teleoperation, Hedayati et al.~\cite{hedayati2018improving} found that shifting attention between the robot and a separate screen significantly increased crashes, and that AR visual feedback could reduce them. Most of this work uses AR to show the operator information about the real environment or the robot's state. In our system the AR content defines the environment itself: the maze walls are the obstacles, and they exist only in the video. Our participants also watched a laptop screen rather than a head-mounted display, so their visual attention was tied to the video, which is the situation in which non-visual warnings should matter most.
 
-\textbf{Haptic feedback for mobile robot teleoperation.} Lee et al.\ teleoperated a mobile robot with a
-force-feedback probe that turned range-sensor readings into forces on the operator's hand, and found
-fewer collisions and larger distances from obstacles, without slower navigation~\cite{lee2005haptic}.
-Such systems use dedicated haptic devices that render continuous forces from real obstacles. We use
-the rumble motors of a commodity game controller to give a brief, discrete warning about virtual
-obstacles, a much cheaper and more widely available channel whose usefulness for robot navigation is
-less established.
+\textbf{Assisting teleoperation with haptic and other feedback.}
+Lee et al.~\cite{lee2005haptic} had operators steer a mobile robot with a haptic probe while an onboard controller handled close-range obstacle avoidance and obstacle range was converted into forces; their abstract reports that adding the haptic channel to a front-camera view reduced collisions and increased the minimum distance to obstacles without a significant increase in navigation time. Corujeira et al.~\cite{corujeira2017haptic} is closest to our setup in how the warning is delivered: obstacle proximity was shown by vibration of a commercial game controller (an Xbox One S controller), without changing the operator's commands, and the simulated robot's maximum speed was reduced near walls. Twenty participants, split between a haptic group and a no-haptic group, drove a simulated TurtleBot2 through a course while answering aptitude questions as a distractor task. The haptic group finished faster ($p = 0.016$) and spent less time in contact with walls ($p = 0.0016$ after excluding outliers), but the number of collisions did not differ significantly (medians 5.5 and 15, $p \approx 0.10$), and the questionnaires showed no difference.
 
-\textbf{Warning modality.} The clearest evidence on haptic versus auditory warnings comes from driving.
-In a simulator study of rear-end collisions, Scott and Gray found that tactile warnings produced faster
-braking than no warning or visual warnings~\cite{scott2008comparison}, and Ho et al.\ found that
-combined audio-tactile warnings produced faster braking than either auditory or tactile warnings
-alone~\cite{ho2007multisensory}. More broadly, a meta-analysis by Burke et al.\ found that adding
-tactile feedback to visual feedback improved performance, with larger benefits under high workload
-and when several tasks ran at once~\cite{burke2006comparing}. These results suggest that a tactile
-warning should help an operator whose eyes are busy, but they concern real obstacles in driving, and
-they measure reaction time rather than how pleasant the interaction is. Our setting differs in both
-respects: the obstacles are virtual walls in an AR view of a robot, and the task is a game, so we
-measure enjoyment alongside wall hits.
+Other work compared feedback channels. de~Barros and Lindeman~\cite{debarros2013multisensory} had 18 students drive a simulated search-and-rescue robot with a game controller under three interfaces in a within-participants design: a visual display with a vibrotactile belt, the same plus collision sounds, and the same plus a redundant visual ring. Adding the sounds lowered collisions per unit of path length ($p = 0.04$; a trend, $p = 0.06$, per minute), whereas the redundant ring did not help further, and participants said it was distracting; task time, objects found, and map quality did not differ significantly. An earlier report on a related study with 27 participants in four between-participants groups found no significant difference in task time or objects found, and no significant reduction in collisions from the vibrotactile belt alone \cite{debarros2009report}.
+Taken together, these studies suggest that a haptic warning can help and that more feedback is not always better, but their effects on collisions were often small or not significant, and all but one used a simulated robot. We differ from them in using a physical robot, in comparing a haptic and an audio warning with a no-warning baseline within participants, and in that our wall rule, which stops the Sphero, is the same in every condition, so that the warning is the only difference.
 
+\textbf{Virtual fixtures and shared control.}
+Rosenberg~\cite{rosenberg1993virtual} introduced virtual fixtures, software-generated perceptual overlays that guide or constrain an operator's motion in telemanipulation, and showed that they improve operator performance. Shared control generalizes the idea: Dragan and Srinivasa~\cite{dragan2013policy} formalized assistance as blending the user's input with the robot's prediction of what the user wants, and found that the right amount of assistance depends on context. Our wall rule is a virtual fixture of this kind: it removes the part of a command that would drive the Sphero into a wall. Prior work typically varies the assistance itself and measures its effect. We do the opposite: the assistance is fixed and identical in every condition, and only the warning that accompanies it changes.
 
-\textbf{Our contribution.} Prior work has shown that AR helps operators keep their attention on a
-robot, that constraints such as virtual fixtures reduce collisions, and that tactile warnings speed
-responses in driving. To our knowledge, no prior study has compared haptic and audio warnings for
-obstacles that exist only in an AR view, while holding the robot's collision avoidance constant, and
-measured both navigation performance and enjoyment. Our system and study do this with a social
-robot's camera, a toy robot, and a standard game controller.
+\textbf{Warning modality.}
+Outside robotics, the sensory channel of a warning has been studied for driving. According to its abstract, Ho et al.~\cite{ho2007multisensory} compared auditory, vibrotactile, and combined audiotactile collision warnings in a driving simulator, and drivers braked faster after the combined warning than after either alone. Our audio warning is a short series of quick beeps like a car's reversing alarm, a familiar cue for an approaching obstacle, and we did not test a combined warning.
+In a simulator study of rear-end collisions, Scott and Gray~\cite{scott2008comparison} found that tactile warnings produced faster braking than no warning or visual warnings. More broadly, a meta-analysis by Burke et al.~\cite{burke2006comparing} found that adding tactile feedback to visual feedback improved performance, with larger benefits under high workload and when several tasks ran at once. These results suggest that a tactile warning should help an operator whose eyes are busy, but they concern real obstacles in driving, and they measure reaction time rather than how pleasant the interaction is. Our obstacles are virtual walls in an AR view of a robot, and the task is a game, so we measure enjoyment alongside bumps.
+
+\textbf{What is new here.}
+Prior work has shown that AR helps operators keep their attention on a robot, that constraints such as virtual fixtures can reduce collisions, and that tactile warnings speed responses in driving. To our knowledge, no prior study has compared haptic and audio warnings for obstacles that exist only in an AR view, while holding the robot's collision avoidance constant, and measured both navigation performance and enjoyment. Our system and study do this with a social robot's camera, a toy robot, and a standard game controller.
 
 \section{Methodology}
 \label{sec:methodology}
@@ -332,6 +305,24 @@ a meta-analysis.
 \newblock In \emph{Proc.\ 8th International Conference on Multimodal Interfaces (ICMI)}, 2006.
 \newblock doi:10.1145/1180995.1181057.
 
+\bibitem{corujeira2017haptic}
+J.~Corujeira, J.~L. Silva, and R.~Ventura.
+\newblock Effects of haptic feedback in dual-task teleoperation of a mobile robot.
+\newblock In \emph{Human-Computer Interaction -- INTERACT 2017}, volume 10515 of \emph{Lecture Notes
+in Computer Science}, pages 267--286. Springer, 2017.
+\newblock doi:10.1007/978-3-319-67687-6\_18.
+
+\bibitem{debarros2009report}
+P.~G. de~Barros, R.~W. Lindeman, and M.~O. Ward.
+\newblock A multi-sensorial {HRI} interface for teleoperated robots.
+\newblock Technical Report WPI-CS-TR-09-09, Worcester Polytechnic Institute, Computer Science
+Department, October 2009.
+
+\bibitem{debarros2013multisensory}
+P.~G. de~Barros and R.~W. Lindeman.
+\newblock Performance effects of multi-sensory displays in virtual teleoperation environments.
+\newblock In \emph{Proc.\ ACM Symposium on Spatial User Interaction (SUI)}, Los Angeles, CA, July 2013.
+
 \bibitem{dragan2013policy}
 A.~D. Dragan and S.~S. Srinivasa.
 \newblock A policy-blending formalism for shared control.
@@ -353,6 +344,13 @@ S.~Lee, G.~S. Sukhatme, G.~J. Kim, and C.-M. Park.
 \newblock Haptic teleoperation of a mobile robot: A user study.
 \newblock \emph{Presence: Teleoperators and Virtual Environments}, 14(3):345--365, 2005.
 
+\bibitem{prattico2019floor}
+F.~G. Prattic\`o, A.~Cannav\`o, J.~Chen, and F.~Lamberti.
+\newblock User perception of robot's role in floor projection-based mixed-reality robotic games.
+\newblock In \emph{Proc.\ IEEE 23rd International Symposium on Consumer Technologies (ISCT)}, Ancona,
+Italy, pages 76--81, 2019.
+\newblock doi:10.1109/ISCE.2019.8901037.
+
 \bibitem{rosenberg1993virtual}
 L.~B. Rosenberg.
 \newblock Virtual fixtures: Perceptual tools for telerobotic manipulation.
@@ -363,6 +361,13 @@ J.~J. Scott and R.~Gray.
 \newblock A comparison of tactile, visual, and auditory warnings for rear-end collision prevention in
 simulated driving.
 \newblock \emph{Human Factors}, 50(2):264--275, 2008.
+
+\bibitem{suzuki2022ar}
+R.~Suzuki, A.~Karim, T.~Xia, H.~Hedayati, and N.~Marquardt.
+\newblock Augmented reality and robotics: A survey and taxonomy for {AR}-enhanced human-robot
+interaction and robotic interfaces.
+\newblock In \emph{Proc.\ CHI Conference on Human Factors in Computing Systems}, 2022.
+\newblock doi:10.1145/3491102.3517719.
 
 \bibitem{walker2023vamr}
 M.~Walker, T.~Phung, T.~Chakraborti, T.~Williams, and D.~Szafir.
