@@ -88,7 +88,8 @@ async function main() {
   const bits = [`Participant ${info.session.participant}`];
   if (plan) bits.push(`round ${round}`, `condition ${plan.letter}`);
   $("meta").textContent = bits.join(" · ");
-  $("intro").textContent = def.intro || "";
+  const note = plan && plan.study === "baseline" ? def.no_feedback_note : "";   // shown only after the no-feedback round
+  $("intro").textContent = [def.intro, note].filter(Boolean).join(" ");
 
   const questions = def.sections.flatMap((s) => s.questions);
   for (const section of def.sections) {

@@ -47,7 +47,6 @@ SURVEYS = {
             choice("age", "What is your age?",
                    ["18–24", "25–34", "35–44", "45–54", "55 or older", "Prefer not to say"]),
             text("gender", "What is your gender? (optional)"),
-            choice("hand", "Which hand will you use to drive the sphero?", ["Left", "Right", "Both"]),
             choice("hearing", "Do you have any difficulty hearing sounds at a normal volume?", PREFER),
             choice("touch", "Do you have any condition that reduces your sense of touch or vibration "
                             "in your hands?", PREFER),
@@ -65,6 +64,8 @@ SURVEYS = {
         "title": "Part B: After this round",
         "sheet": "Part B",
         "intro": "Think only about the round you just finished.",
+        "no_feedback_note": "This round had no feedback, so for any question about the feedback, "
+                            "choose 4 (Neutral).",
         "sections": [
             {"title": "Enjoyment", "questions": [
                 likert("E1", "I enjoyed driving through the maze in this round."),
