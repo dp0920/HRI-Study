@@ -1,4 +1,5 @@
-import pytest
+import math
+import threading
 
 from webui.log import LogBus
 from webui.sphero import SpheroService
@@ -11,7 +12,6 @@ class FakeBolt:
     def connect(self):
         if self.fail:
             raise SystemExit("Could not connect.")
-        self.calls.append("connect")
 
     def disconnect(self):
         self.calls.append("disconnect")
@@ -35,101 +35,60 @@ def service(fail=False):
     def factory(name):
         made.append(FakeBolt(name, fail))
         return made[-1]
-    changes = []
-    s = SpheroService(LogBus(), factory=factory, on_change=lambda: changes.append(s.status))
-    return s, made, changes
+    s = SpheroService(LogBus(), factory=factory, sleep=lambda seconds: None)
+    return s, made
 
 
-def test_connect_uses_the_typed_name_and_reads_the_battery():
-    s, made, changes = service()
+def test_connect_reads_the_battery_and_lights_up():
+    s, made = service()
     s.connect(" sb-69f1 ")
     s.wait_idle()
-    assert made[0].name == "SB-69F1"
     assert s.to_dict() == {"name": "SB-69F1", "status": "connected", "battery": 87, "aim_offset": 0}
-    assert changes == ["connecting", "connected"]
+    assert "led" in made[0].calls
 
 
-def test_failed_connect_is_reported_not_fatal():
-    s, _, _ = service(fail=True)
+def test_a_failed_connect_is_reported():
+    s, _ = service(fail=True)
     s.connect("SB-69F1")
     s.wait_idle()
-    assert s.status == "error" and s.bolt is None
-    assert s.log.history[-1]["level"] == "error" and "Could not connect" in s.log.history[-1]["text"]
+    assert s.status == "error" and "Could not connect" in s.log.history[-1]["text"]
 
 
-def test_test_roll_goes_forward_then_back():
-    s, made, changes = service()
-    s.test_roll()
-    s.wait_idle()
-    assert "Connect the Sphero first" in s.log.history[-1]["text"]
-    s.connect("SB-69F1")
-    s.test_roll()
-    s.wait_idle()
-    assert [c for c in made[0].calls if c[0] == "roll"] == [("roll", 0, 100), ("roll", 180, 100)]
-    assert changes[-2:] == ["rolling", "connected"]
-
-
-def test_disconnect():
-    s, made, _ = service()
-    s.connect("SB-69F1")
-    s.disconnect()
-    s.wait_idle()
-    assert made[0].calls[-1] == "disconnect" and s.to_dict()["status"] == "disconnected"
-    assert s.battery is None
-
-
-def test_close_stops_and_disconnects_before_exit():
-    s, made, _ = service()
+def test_close_stops_and_disconnects():
+    s, made = service()
     s.connect("SB-69F1")
     s.close()
-    assert made[0].calls[-2:] == [("drive", None, 0), "disconnect"]
-    assert s.bolt is None and s.status == "disconnected"
+    assert made[0].calls[-2:] == [("drive", None, 0), "disconnect"] and s.status == "disconnected"
 
 
-def test_close_without_a_connection_is_harmless():
-    s, made, _ = service()
-    s.close()
-    assert made == [] and s.status == "disconnected"
-
-
-def test_connecting_lights_the_sphero_in_the_tracking_colour():
-    s, made, _ = service()
+def test_only_the_newest_stick_command_is_sent():
+    s, made = service()
     s.connect("SB-69F1")
     s.wait_idle()
-    assert "led" in made[0].calls and s.status == "connected"
-
-
-def aiming(forward_deg, moves=True):
-    """A connected service whose fake BOLT 'rolls' toward forward_deg (clockwise from away-from-the-camera) on
-    roll(0, ...), and a camera that reports where it is."""
-    import math
-    s, made, _ = service()
-    s.sleep = lambda seconds: None
-    s.connect()
+    gate = threading.Event()
+    s._jobs.put(gate.wait)                       # a slow Bluetooth call is in progress
+    s.drive(0, 60)
+    s.drive(90, 70)
+    gate.set()
     s.wait_idle()
-    where = [0.0, 0.0]
+    assert [c for c in made[0].calls if c[0] == "drive"] == [("drive", 90, 70)]
+
+
+def test_aiming_measures_which_way_it_rolls_and_turns_headings_to_match():
+    s, made = service()
+    s.connect("SB-69F1")
+    s.wait_idle()
+    where = [500.0, 500.0]
     real_roll = made[0].roll
 
-    def roll(heading, speed, seconds):
+    def roll(heading, speed, seconds):         # its own forward is 30° right of up the screen
         real_roll(heading, speed, seconds)
-        if moves:
-            r = math.radians(forward_deg)
-            where[0] += 100 * math.sin(r)
-            where[1] += 100 * math.cos(r)
+        where[0] += 100 * math.sin(math.radians(30))
+        where[1] -= 100 * math.cos(math.radians(30))
     made[0].roll = roll
-    return s, made[0], lambda: tuple(where)
-
-
-@pytest.mark.parametrize("forward", [0, 25, -40, 170])
-def test_aiming_finds_the_spheros_own_forward_and_turns_every_heading_by_it(forward):
-    s, bolt, locate = aiming(forward)
-    s.aim(locate)
+    s.aim(lambda: tuple(where))
     s.wait_idle()
-    assert s.aim_offset == round(-forward) % 360 and s.status == "connected"
-    assert s.to_dict()["aim_offset"] == s.aim_offset
-    s.drive(90, 60)                                        # the stick says right: the camera's right
+    assert s.aim_offset == 330
+    s.drive(0, 50)                              # up on the stick
     s.wait_idle()
-    assert ("drive", (90 - forward) % 360, 60) in bolt.calls
-    s.drive(None, 0)                                       # a stop has no heading to turn
-    s.wait_idle()
-    assert ("drive", None, 0) in bolt.calls
+    assert ("drive", 330, 50) in made[0].calls

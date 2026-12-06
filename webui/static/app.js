@@ -6,7 +6,7 @@ import { guide, roundLabel } from "./guide.js";
 // Browsers allow sound only after a click or key press on the page.
 for (const ev of ["pointerdown", "keydown"]) document.addEventListener(ev, unlockSound);
 
-const KEYS = { w: "tilt_up", s: "tilt_down", c: "recalibrate", f: "save_frame" };
+const KEYS = { w: "tilt_up", s: "tilt_down", f: "save_frame" };
 const SPHERO_LABELS = {
   disconnected: "disconnected", connecting: "connecting…", connected: "connected",
   rolling: "rolling…", error: "couldn't connect",
@@ -57,24 +57,14 @@ function render(s) {
   if (awaitingSession) awaitingSession = newSession = false;
   document.body.classList.toggle("has-head", s.has_head);
   $("video-box").style.aspectRatio = `${s.frame.width} / ${s.frame.height}`;
-  $("banner").textContent = (s.step <= 2 ? `Step ${s.step} of 2: ` : "") + s.prompt;
-  $("banner").className = s.phase === "DONE" ? "done" : "";
-  renderSetup(s);
+  $("banner").textContent = s.prompt;
+  $("banner").className = "done";
   renderSphero(s.sphero);
   // start the study
   if (s.study) renderTimer(s.study);
   if (s.survey) loadSurveyDefs();
   renderGuide();
   drawOverlay($("overlay"), s, track);
-}
-
-function renderSetup(s) {
-  document.querySelectorAll("#steps li").forEach((li) => {
-    const n = Number(li.dataset.step);
-    li.className = n < s.step ? "done" : n === s.step ? "current" : "";
-  });
-  document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.dataset.phase !== s.phase; });
-  $("accept").disabled = !s.maze;
 }
 
 function renderSphero(sp) {
@@ -150,6 +140,12 @@ const gParticipant = Object.assign(document.createElement("input"),
   { placeholder: "P01", spellcheck: false, autocomplete: "off", id: "g-participant" });
 const gOrder = Object.assign(document.createElement("select"), { id: "g-order" });
 
+// A participant ID from the date and time
+function newParticipantId() {
+  const d = new Date(), two = (n) => String(n).padStart(2, "0");
+  return `P${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+}
+
 function renderGuide(live) {
   if (!state) return;
   const tracking = Boolean(track?.sphero);
@@ -217,10 +213,6 @@ function buildGuideCard(step) {
     case "no-surveys":
       body.push(para("This app was started without the surveys, so the guide can't run a session."));
       break;
-    case "setup":
-      body.push(para("Work through the Setup panel below: aim the camera, detect the marker and check the maze. "
-        + "Then connect the Sphero and click Aim Sphero."));
-      break;
     case "session": {
       body.push(para("Before the participant arrives:"));
       const checks = document.createElement("ul");
@@ -229,6 +221,7 @@ function buildGuideCard(step) {
       fillOrders();
       const next = sv.results.next_order;
       gOrder.value = String(next);
+      if (!gParticipant.value) gParticipant.value = newParticipantId();
       body.push(labelled("Participant ID ", gParticipant), labelled("Order ", gOrder),
         para(`Order ${next} is next in the rotation. Keep it, so each order is used equally often.`, "hint"));
       primary("Start session", () => {
@@ -243,7 +236,7 @@ function buildGuideCard(step) {
       break;
     case "trial": {
       const r = step.round;
-      const ready = state.bank.id === step.maze && state.maze;
+      const ready = state.bank.id === step.maze;
       body.push(para(`Read aloud: "${r.read_aloud}"`, "read-aloud"));
       const ol = document.createElement("ol");
       for (const text of [
@@ -268,7 +261,7 @@ function buildGuideCard(step) {
     }
     case "forms": {
       const r = step.round, t = step.trial, done = new Set(sv.done);
-      body.push(para(`${t.seconds} s · ${t.bumps} wall contacts · ${t.warnings} warnings · ${ENDINGS[t.reason] || t.reason}`));
+      body.push(para(`${t.seconds} s · ${t.bumps} wall contacts · ${ENDINGS[t.reason] || t.reason}`));
       const box = document.createElement("div"); box.className = "forms";
       box.append(surveyButton("Part B (hand to the participant)", "B", r.round, done));
       body.push(box, para("Part B gets a ✓ once it is saved; then the guide moves on.", "hint"));
@@ -297,7 +290,7 @@ function buildGuideCard(step) {
   $("guide-actions").replaceChildren(...actions);
 }
 
-// The six counterbalancing orders, for the start-session step.
+// The two counterbalancing orders
 function fillOrders() {
   if (gOrder.options.length || !surveyDefs) return;
   for (const [n, letters] of Object.entries(surveyDefs.orders)) {
@@ -306,7 +299,7 @@ function fillOrders() {
   if (state.survey) gOrder.value = String(state.survey.results.next_order);
 }
 
-// A predicted wall hit: give the warning and tell the server whether it played.
+// A wall hit: give the warning and tell the server whether it played
 async function onSignal(msg) {
   const result = msg.kind === "audio" ? await beep(msg) : await rumble(firstPad(navigator.getGamepads()), msg);
   send({ type: "command", name: "signal_result", id: msg.id, kind: msg.kind, ...result });

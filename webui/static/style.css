@@ -65,8 +65,7 @@ h2 {
 #timer {
   position: absolute;
   top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 12px;
   padding: 2px 22px;
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.6);
@@ -203,44 +202,6 @@ kbd {
 
 body:not(.has-head) .head-only {
   display: none !important;
-}
-
-#steps {
-  display: flex;
-  gap: 4px;
-  margin: 0 0 8px;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-}
-
-#steps li {
-  flex: 1;
-  padding: 4px 0;
-  border-bottom: 3px solid #ddd;
-  color: #999;
-  font-size: 12px;
-  text-align: center;
-  counter-increment: step;
-}
-
-#steps li::before {
-  content: counter(step) ". ";
-}
-
-#steps li.current {
-  border-color: #d6a800;
-  color: #111;
-  font-weight: bold;
-}
-
-#steps li.done {
-  border-color: #5a9e4b;
-  color: #3c7a2f;
-}
-
-.panel p {
-  margin: 0 0 8px;
 }
 
 .hint {

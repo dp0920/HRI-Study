@@ -11,10 +11,9 @@ CONDITIONS = {
           "read_aloud": "No feedback is provided."},
 }
 LETTERS = tuple(CONDITIONS)
-PRACTICE_CONDITION = "C"
 
-ORDERS = {i + 1: list(p) for i, p in enumerate(
-    [("A", "B", "C"), ("B", "C", "A"), ("C", "A", "B"), ("A", "C", "B"), ("B", "A", "C"), ("C", "B", "A")])}
+# baseline always comes first; participants alternate between haptic and audio next
+ORDERS = {1: ["C", "A", "B"], 2: ["C", "B", "A"]}
 ROUNDS = len(LETTERS)
 
 AGREE = ["Strongly disagree", "Disagree", "Somewhat disagree", "Neutral",
@@ -139,8 +138,7 @@ def columns(part):
 
 
 def rounds(order):
-    return [("practice", 0, PRACTICE_CONDITION)] + [(str(i + 1), i + 1, letter)
-                                                    for i, letter in enumerate(ORDERS[order])]
+    return [(str(i + 1), i + 1, letter) for i, letter in enumerate(ORDERS[order])]
 
 
 def next_order(sessions):
@@ -239,8 +237,6 @@ class Session:
         """Check a submission and build its row. Returns (row, errors)."""
         if not self.participant:
             raise ValueError("Start the session first: participant ID and order")
-        if part == "B" and str(round_id) == "practice":
-            raise ValueError("Part B is not filled in after the practice round")
         clean, errors = validate(part, answers)
         if errors:
             return None, errors

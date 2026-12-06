@@ -1,7 +1,5 @@
 from dataclasses import dataclass
 
-from . import config
-
 
 def clamp(value, lo, hi):
     return max(lo, min(hi, value))
@@ -18,16 +16,20 @@ class Maze:
     exit_col: int = -1                 # gap in the near wall; -1 means the last column
     maze_id: int = 0
 
-    @property
-    def cell_mm(self):
-        return config.STUDY_CELL_IN_SPHEROS * config.SPHERO_MM
-
     def __post_init__(self):
         if self.exit_col < 0:
             self.exit_col = self.cols - 1
 
     def to_dict(self):
         return {"cols": self.cols, "rows": self.rows, "walls": {"h": self.h, "v": self.v}, "id": self.maze_id}
+
+
+@dataclass
+class Box:
+    """Where the maze is drawn: its top-left corner and cell size, in frame pixels."""
+    x0: float
+    y0: float
+    cell: float
 
 
 def load_bank():

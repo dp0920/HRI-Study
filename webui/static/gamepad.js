@@ -16,10 +16,6 @@ export function canVibrate(pad) {
   return Boolean(pad && pad.vibrationActuator && pad.vibrationActuator.playEffect);
 }
 
-export function padName(pad) {
-  return pad.id.replace(/\s*\(.*\)\s*$/, "") || "Controller";
-}
-
 // The haptic warning. Resolves to { ok, note } for the log.
 export async function rumble(pad, { ms, strength }) {
   if (!pad) return { ok: false, note: "no controller connected" };

@@ -1,7 +1,6 @@
 // Draws the maze walls and the tracked Sphero over the video.
 
 const TRACK_COLOR = "#00b4ff";
-const WARN_COLOR = "#ff3030";
 
 // Where the frame sits inside the box when scaled to fit.
 export function containRect(box, frame) {
@@ -31,11 +30,10 @@ export function drawOverlay(canvas, state, track = null) {
     }
   }
 
-  // A ring on the Sphero, red when a hit is predicted.
+  // A ring on the Sphero.
   if (track && track.sphero) {
-    const trial = Boolean(track.study && track.study.running);
     const [x, y, rad] = track.sphero.px;
-    ctx.strokeStyle = track.warn && !trial ? WARN_COLOR : TRACK_COLOR;
+    ctx.strokeStyle = TRACK_COLOR;
     ctx.lineWidth = 3 * px;
     ctx.beginPath();
     ctx.arc(x, y, rad + 4 * px, 0, 2 * Math.PI);

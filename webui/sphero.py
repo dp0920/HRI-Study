@@ -118,11 +118,11 @@ class SpheroService:
     def _drive(self):
         with self._drive_lock:
             command, self._drive_pending = self._drive_target, False
-        if self.bolt is None or self.status == "rolling" or command == self._sent:
+        if self.bolt is None or self.status == "rolling" or (command, self.aim_offset) == self._sent:
             return
         heading, speed = command
         self.bolt.drive(None if heading is None else (heading + self.aim_offset) % 360, speed)
-        self._sent = command
+        self._sent = (command, self.aim_offset)       # a new aim resends the same command
 
     def _aim(self, locate):
         start = locate()
@@ -138,8 +138,8 @@ class SpheroService:
         self.sleep(config.AIM_SETTLE_S)
         end = locate()
         self._sent = None
-        moved = None if end is None else (end[0] - start[0], end[1] - start[1])
-        if moved is None or math.hypot(*moved) < config.AIM_MIN_MM:
+        moved = None if end is None else (end[0] - start[0], start[1] - end[1])   # screen y points down
+        if moved is None or math.hypot(*moved) < config.AIM_MIN_PX:
             self.log.emit("The Sphero barely moved, or the camera lost it: not aimed. "
                           "Is it on a hard floor with room in front of it?", "warn")
         else:

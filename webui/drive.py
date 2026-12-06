@@ -14,17 +14,3 @@ def stick_to_drive(x, y, deadzone=config.DRIVE_DEADZONE,
     speed = round(min_speed + (max_speed - min_speed) * (tilt - deadzone) / (1 - deadzone))
     return heading, speed
 
-
-def heading_vector(heading):
-    """Floor unit vector (x right, y away from the camera) for a heading."""
-    r = math.radians(heading)
-    return math.sin(r), math.cos(r)
-
-
-def floor_velocity(heading, speed, mm_per_s_per_speed=config.MM_PER_S_PER_SPEED):
-    """The commanded floor velocity in mm/s."""
-    if heading is None or speed <= 0:
-        return 0.0, 0.0
-    ux, uy = heading_vector(heading)
-    v = speed * mm_per_s_per_speed
-    return ux * v, uy * v

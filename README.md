@@ -1,13 +1,12 @@
 # Sphero AR Maze
 
-A Reachy Mini's camera watches a Sphero BOLT on the floor, and a web page draws a maze onto the live
-video. Participants drive the Sphero through the maze with a game controller and get a vibration, a
-beep, or no warning when they are about to hit a wall.
+A Reachy Mini's camera watches a Sphero BOLT on the floor, and a web page draws a flat maze over the live
+video. Participants drive the Sphero through the maze with a game controller. (Collision detection and
+the warnings are being rebuilt.)
 
 ## Setup
 
-You need a Reachy Mini (on USB), a Sphero BOLT, a game controller, a printed ArUco marker (4×4, id 0,
-black square 123 mm), and Chrome or Safari.
+You need a Reachy Mini (on USB), a Sphero BOLT, a game controller, and Chrome or Safari.
 
 ```bash
 python3 -m venv .venv
@@ -32,8 +31,8 @@ source .venv/bin/activate
 python -m webui --backend reachy --sphero SB-69F1
 ```
 
-Open http://localhost:8765 and follow the **Study guide** panel. It walks you through setting up the
-camera and marker, connecting the Sphero, and running each participant's session.
+Open http://localhost:8765 and follow the **Study guide** panel. It walks you through connecting the
+Sphero and running each participant's session.
 
 To try the page without any hardware, run `python -m webui`.
 
@@ -51,7 +50,7 @@ node --test tests/js/*.test.mjs
 
 - **Sphero won't connect:** put it on its charger briefly, toggle Bluetooth, and close the Sphero app on
   your phone.
-- **Camera can't see the Sphero:** make sure it's connected (glowing magenta) and in view.
+- **Camera can't see the Sphero:** make sure it's connected (glowing red) and in view.
 - **No beep:** click the page once; browsers block sound until you do.
 - **`pyexpat` error on macOS:** run `brew install expat`, then prefix the `venv` and `pip` commands with
   `DYLD_LIBRARY_PATH="$(brew --prefix expat)/lib"`. Always start the daemon with `./start_daemon.sh`.

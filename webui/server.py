@@ -9,7 +9,7 @@ from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config, marker, survey
+from . import config, survey
 
 STATIC = Path(__file__).parent / "static"
 NO_CACHE = {"Cache-Control": "no-cache"}   # so a restart never leaves a stale page
@@ -55,8 +55,6 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
         if name == "save_frame":
             cv2.imwrite(str(out_dir / config.SNAPSHOT_PATH), frames.get_frame())
             log.emit(f"saved {config.SNAPSHOT_PATH}")
-        elif name == "detect_marker":
-            state.set_marker(marker.detect(frames.get_frame()))
         elif name.startswith("sphero_"):
             if sphero is None:
                 log.emit("The Sphero panel is off", "warn")
@@ -116,7 +114,14 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
         broadcast_state()
         return {"ok": True}
 
-    tone = np.array([(i / 255.0) ** (1.0 / config.STREAM_GAMMA) * 255 for i in range(256)], dtype=np.uint8)
+    tone = np.array([(i / 255.0) ** (1.0 / config.STREAM_GAMMA) * 255 for i in range(256)])
+    tone = np.clip(128 + config.STREAM_CONTRAST * (tone - 128), 0, 255).astype(np.uint8)
+
+    def look(frame):
+        """Brightness, contrast and color strength for the page; the tracker sees the raw frame."""
+        frame = cv2.LUT(frame, tone)
+        gray = cv2.cvtColor(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+        return cv2.addWeighted(frame, config.STREAM_SATURATION, gray, 1 - config.STREAM_SATURATION, 0)
 
     @app.get("/video.mjpg")
     def video(limit: int = 0):
@@ -124,7 +129,7 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
         def stream():
             sent = 0
             while not limit or sent < limit:
-                jpeg = cv2.imencode(".jpg", cv2.LUT(frames.get_frame(), tone), [cv2.IMWRITE_JPEG_QUALITY, config.JPEG_QUALITY])[1]
+                jpeg = cv2.imencode(".jpg", look(frames.get_frame()), [cv2.IMWRITE_JPEG_QUALITY, config.JPEG_QUALITY])[1]
                 yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg.tobytes() + b"\r\n"
                 sent += 1
                 time.sleep(1 / fps)

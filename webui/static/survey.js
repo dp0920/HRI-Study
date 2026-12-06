@@ -86,7 +86,7 @@ async function main() {
   $("title").textContent = def.title;
   const plan = info.session.plan.find((r) => r.round === round);
   const bits = [`Participant ${info.session.participant}`];
-  if (plan) bits.push(round === "practice" ? "practice round" : `round ${round}`, `condition ${plan.letter}`);
+  if (plan) bits.push(`round ${round}`, `condition ${plan.letter}`);
   $("meta").textContent = bits.join(" · ");
   $("intro").textContent = def.intro || "";
 

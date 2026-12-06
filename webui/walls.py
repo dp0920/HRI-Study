@@ -1,142 +1,77 @@
-"""The wall rule: the Sphero may approach a wall only as fast as it could still stop. It slides along walls and can't pass through."""
+"""The wall rule. The Sphero is in one maze cell at a time, can only change cells through an open side, and is stopped before a wall."""
 import math
 
-import numpy as np
-
 from . import config
-from .drive import floor_velocity
 
-STRAIGHT_IN = 0.15 # pushing almost straight at a wall stops rather than slides
-
-
-def runs(walls):
-    out, start = [], None
-    for i, wall in enumerate(list(walls) + [False]):
-        if wall and start is None:
-            start = i
-        elif not wall and start is not None:
-            out.append((start, i))
-            start = None
-    return out
+NORMALS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}   # screen pixels, y down
+STEPS = {"up": (-1, 0), "down": (1, 0), "left": (0, -1), "right": (0, 1)}     # (row, col)
 
 
-def wall_segments_mm(maze, layout):
-    cell = layout.cell_mm
-    x0, y0 = layout.origin
-    depth = maze.rows * cell
-
-    def ground(c, r):
-        return (x0 + c * cell, y0 + depth - r * cell)
-
-    ends = [(ground(a, r), ground(b, r)) for r, line in enumerate(maze.h) for a, b in runs(line)]
-    ends += [(ground(c, a), ground(c, b)) for c in range(maze.cols + 1)
-             for a, b in runs(row[c] for row in maze.v)]
-    return np.array(ends, np.float64).reshape(-1, 2, 2)
+def cell_of(box, x, y):
+    """The (row, col) at a screen point. Cells outside the maze exist too, and have no walls between them."""
+    return math.floor((y - box.y0) / box.cell), math.floor((x - box.x0) / box.cell)
 
 
-class Walls:
-    def __init__(self, segments, cell_mm, reaction_s=config.WALL_REACTION_S, margin_mm=config.WALL_MARGIN_MM):
-        self.a, self.b = segments[:, 0], segments[:, 1]
-        ab = self.b - self.a
-        self.unit_normal = np.stack([-ab[:, 1], ab[:, 0]], axis=1) / np.linalg.norm(ab, axis=1)[:, None]
-        self.reaction_s = reaction_s
-        self.contact = config.SPHERO_MM / 2 + config.WALL_FRAC * cell_mm / 2
-        self.clearance = self.contact + margin_mm # where it should stop
-        self.side = None
-        self.p = None
-        self.vel = np.zeros(2) # measured velocity, mm/s
-        self.t = None
-
-    @classmethod
-    def for_maze(cls, maze, layout, **kw):
-        return cls(wall_segments_mm(maze, layout), layout.cell_mm, **kw)
+def has_wall(maze, cell, side):
+    r, c = cell
+    if side in ("up", "down"):
+        i = r if side == "up" else r + 1
+        return 0 <= i <= maze.rows and 0 <= c < maze.cols and maze.h[i][c]
+    j = c if side == "left" else c + 1
+    return 0 <= r < maze.rows and 0 <= j <= maze.cols and maze.v[r][j]
 
 
-    def see(self, p, now):
-        """Update position, velocity and wall sides from a camera fix."""
-        p = np.asarray(p, np.float64)
-        jumped = self.p is None or np.linalg.norm(p - self.p) > config.WALL_JUMP_MM
-        if not jumped and 0 < now - self.t <= config.TRACK_LOST_S:
-            k = config.VELOCITY_SMOOTHING
-            self.vel = k * (p - self.p) / (now - self.t) + (1 - k) * self.vel
-        else:
-            self.vel = np.zeros(2)
-        self.p, self.t = p, now
-        dist, _, side_now, _ = self._geometry(p)
-        if self.side is None or jumped:
-            self.side = side_now
-        else:
-            self.side = np.where(dist >= self.contact, side_now, self.side)
+def next_cell(maze, cell, seen):
+    """The Sphero's cell once the camera sees it in `seen`. Through a wall it stays put, even if it rolled over the line."""
+    if cell is None or seen == cell:
+        return seen
+    dr, dc = seen[0] - cell[0], seen[1] - cell[1]
+    if abs(dr) > 1 or abs(dc) > 1:                      # the tracker lost it and found it elsewhere
+        return seen
+    sides = [s for s, (sr, sc) in STEPS.items() if (sr and sr == dr) or (sc and sc == dc)]
 
-    def forget(self):
-        self.p, self.t, self.vel = None, None, np.zeros(2)
+    def through(start, side):
+        return not has_wall(maze, start, side)
 
-    def _geometry(self, p):
-        ab = self.b - self.a
-        t = np.clip(((p - self.a) * ab).sum(1) / (ab * ab).sum(1), 0.0, 1.0)
-        d = p - (self.a + t[:, None] * ab)
-        dist = np.linalg.norm(d, axis=1)
-        side_now = np.where(((p - self.a) * self.unit_normal).sum(1) >= 0, 1, -1)
-        return dist, d / np.maximum(dist, 1e-9)[:, None], side_now, (t > 0) & (t < 1)
-
-    def _signed(self, p):
-        dist, n, side_now, inside = self._geometry(p)
-        if self.side is None:
-            return dist, n
-        crossed = inside & (side_now != self.side)
-        return (np.where(crossed, -dist, dist),
-                np.where(crossed[:, None], self.unit_normal * self.side[:, None], n))
+    def step(start, side):
+        return start[0] + STEPS[side][0], start[1] + STEPS[side][1]
+    if len(sides) == 1:
+        return seen if through(cell, sides[0]) else cell
+    a, b = sides                                         # diagonal: either route around the corner must be open
+    if (through(cell, a) and through(step(cell, a), b)) or (through(cell, b) and through(step(cell, b), a)):
+        return seen
+    return cell
 
 
-    def command(self, heading, speed):
-        if self.p is None or heading is None or speed <= 0:
-            return heading, speed, False
-        v = np.array(floor_velocity(heading, speed))
-        ahead = self.p + self.vel * self.reaction_s
-        dist, n = self._signed(ahead)
-        max_in = np.maximum(dist - self.clearance, 0.0) / self.reaction_s   # allowed speed toward each wall
-        if np.all(n @ v >= -max_in):
-            return heading, speed, False
-        v = self._cut(v, n, max_in)
-        asked, left = speed * config.MM_PER_S_PER_SPEED, float(np.linalg.norm(v))
-        stick = np.array(floor_velocity(heading, speed)) / asked
-        turned = left > 1e-6 and (v / left) @ stick < 0.7      # what's left points well away from the stick
-        if np.any(-(n @ v) - max_in > 1.0) or (turned and left < STRAIGHT_IN * asked):
-            left = 0.0                         # into a corner, or straight at a wall: stop, don't slide sideways
-        if left <= 1e-6:
-            return heading, 0, True
-        slide_min = config.SLIDE_MIN_SPEED * config.MM_PER_S_PER_SPEED
-        u = v / left
-        mm_s = min(asked, self._safe_along(u, n, max_in), max(left, slide_min))
-        if mm_s < slide_min:
-            active = -(n @ v) >= max_in - 1.0
-            side = self._cut(v, n, np.where(active, 0.0, max_in))
-            if np.linalg.norm(side) > 1e-6:
-                u2 = side / np.linalg.norm(side)
-                mm_s2 = min(asked, self._safe_along(u2, n, max_in), slide_min)
-                if mm_s2 > mm_s:
-                    u, mm_s = u2, mm_s2
-        new_speed = int(mm_s / config.MM_PER_S_PER_SPEED)
-        if new_speed <= 0:
-            return heading, 0, True
-        return round(math.degrees(math.atan2(u[0], u[1]))) % 360, new_speed, True
+def walls_ahead(maze, box, cell, x, y, vel):
+    """The normals of the cell's walls the Sphero is too close to. Moving toward a wall makes it stop sooner."""
+    r, c = cell
+    left, top = box.x0 + c * box.cell, box.y0 + r * box.cell
+    gaps = {"up": y - top, "down": top + box.cell - y, "left": x - left, "right": left + box.cell - x}
+    base = config.SPHERO_FRAC * box.cell + config.WALL_FRAC * box.cell / 2 + config.STOP_MARGIN_PX
+    near = []
+    for side, gap in gaps.items():
+        n = NORMALS[side]
+        toward = max(0.0, vel[0] * n[0] + vel[1] * n[1])     # px/s toward this wall
+        if gap < base + toward * config.STOP_DELAY_S and has_wall(maze, cell, side):
+            near.append(n)
+    return near
 
-    @staticmethod
-    def _cut(v, n, max_in):
-        v = v.copy()
-        for _ in range(10):
-            excess = -(n @ v) - max_in
-            i = int(np.argmax(excess))
-            if excess[i] <= 1e-6:
-                break
-            v += excess[i] * n[i]
-        return v
 
-    @staticmethod
-    def _safe_along(u, n, max_in):
-        toward = n @ u < -1e-6
-        return float((max_in[toward] / -(n[toward] @ u)).min()) if toward.any() else math.inf
-
-    def gap(self, p=None):
-        p = self.p if p is None else np.asarray(p, np.float64)
-        return None if p is None else float(self._signed(p)[0].min() - self.contact)
+def block(heading, speed, normals, vel):
+    """Remove the part of the drive that points into a wall: head-on it stops, at an angle it slides along.
+    It also stops if the camera sees it rolling into a wall, unless the stick points away. Returns (heading, speed, push)."""
+    if heading is None or not speed:
+        return heading, speed, 0.0
+    dx, dy = math.sin(math.radians(heading)), -math.cos(math.radians(heading))   # screen y points down
+    push = 0.0
+    for nx, ny in normals:
+        into = dx * nx + dy * ny
+        if vel[0] * nx + vel[1] * ny > config.ROLLING_IN_PX_S and into > -0.5:
+            return None, 0, max(push, into)
+        if into > 0:
+            push = max(push, into)
+            dx, dy = dx - into * nx, dy - into * ny
+    if math.hypot(dx, dy) < 0.3:                         # almost straight into the wall
+        return None, 0, push
+    return round(math.degrees(math.atan2(dx, -dy))) % 360, speed, push

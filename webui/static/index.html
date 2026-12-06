@@ -36,28 +36,6 @@
         </div>
       </section>
 
-      <section id="setup">
-        <h2>Setup</h2>
-        <ol id="steps">
-          <li data-step="1">Marker</li>
-          <li data-step="2">Check</li>
-        </ol>
-
-        <div class="panel" data-phase="CORNERS">
-          <div class="row end">
-            <button class="primary" data-cmd="detect_marker">Detect marker</button>
-          </div>
-        </div>
-
-        <div class="panel" data-phase="CHECK">
-          <p class="hint">Wrong size or place? Check that the marker's black square is really 123 mm, then detect it again.</p>
-          <div class="row end">
-            <button data-cmd="recalibrate">Detect again</button>
-            <button class="primary" data-cmd="accept" id="accept">Looks right</button>
-          </div>
-        </div>
-      </section>
-
       <section id="sphero">
         <h2>Sphero <span id="sphero-status" class="pill">disconnected</span></h2>
         <p class="hint">Wake it (tap it or take it off the charger) and close the Sphero app on your phone.</p>
@@ -75,7 +53,6 @@
       <section id="controls">
         <h2>Controls</h2>
         <div id="buttons">
-          <button data-cmd="recalibrate">Recalibrate <kbd>C</kbd></button>
           <button data-cmd="save_frame">Save frame <kbd>F</kbd></button>
           <button data-cmd="tilt_up" class="head-only">Tilt up <kbd>W</kbd></button>
           <button data-cmd="tilt_down" class="head-only">Tilt down <kbd>S</kbd></button>

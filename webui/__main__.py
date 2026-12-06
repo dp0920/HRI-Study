@@ -44,8 +44,7 @@ def main():
             frames, head = backends.make_fake_backends()
 
     log = LogBus()
-    state = AppState(frames.size(), head, log, pitch=args.pitch, maze_id=args.maze,
-                     focal_px=getattr(frames, "focal_px", None))
+    state = AppState(frames.size(), head, log, pitch=args.pitch, maze_id=args.maze)
     sphero = SpheroService(log, name=args.sphero)
     study = Study(state, sphero, SpheroTracker(frames), log, out_dir=PROJECT_ROOT)
     results = ResultsStore(PROJECT_ROOT / "results", log)
