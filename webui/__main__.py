@@ -46,7 +46,8 @@ def main():
     log = LogBus()
     state = AppState(frames.size(), head, log, pitch=args.pitch, maze_id=args.maze)
     sphero = SpheroService(log, name=args.sphero)
-    study = Study(state, sphero, SpheroTracker(frames), log, out_dir=PROJECT_ROOT)
+    speaker = backends.make_speaker(head)
+    study = Study(state, sphero, SpheroTracker(frames), log, out_dir=PROJECT_ROOT, speaker=speaker)
     results = ResultsStore(PROJECT_ROOT / "results", log)
     print(f"Survey answers are saved in {results.dir}")
     app = create_app(state, frames, log, sphero=sphero, out_dir=PROJECT_ROOT, study=study, results=results)
@@ -58,6 +59,8 @@ def main():
         uvicorn.run(app, port=args.port, log_level="warning", timeout_graceful_shutdown=2)
     finally:
         sphero.close()
+        if speaker is not None:
+            speaker.close()
 
 
 main()

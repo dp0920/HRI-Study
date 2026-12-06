@@ -51,6 +51,7 @@ node --test tests/js/*.test.mjs
 - **Sphero won't connect:** put it on its charger briefly, toggle Bluetooth, and close the Sphero app on
   your phone.
 - **Camera can't see the Sphero:** make sure it's connected (glowing red) and in view.
-- **No beep:** click the page once; browsers block sound until you do.
+- **No beep:** the Reachy plays it. If the laptop is playing it instead (no Reachy speaker), click the page
+  once; browsers block sound until you do.
 - **`pyexpat` error on macOS:** run `brew install expat`, then prefix the `venv` and `pip` commands with
   `DYLD_LIBRARY_PATH="$(brew --prefix expat)/lib"`. Always start the daemon with `./start_daemon.sh`.

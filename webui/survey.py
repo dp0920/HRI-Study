@@ -6,7 +6,7 @@ CONDITIONS = {
     "A": {"study": "haptic", "name": "Haptic",
           "read_aloud": "You will feel a vibration when the sphero gets close to a wall."},
     "B": {"study": "audio", "name": "Audio",
-          "read_aloud": "You will hear a beep when the sphero gets close to a wall."},
+          "read_aloud": "You will hear quick beeps, like a car reversing, when the sphero gets close to a wall."},
     "C": {"study": "baseline", "name": "None",
           "read_aloud": "No feedback is provided."},
 }
