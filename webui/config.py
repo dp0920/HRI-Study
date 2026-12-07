@@ -53,5 +53,5 @@ BEEP_COUNT = 3                 # audio: a few quick beeps, like a car reversing
 BEEP_MS = 110                  # length of each
 BEEP_GAP_MS = 70               # silence between them
 BEEP_HZ = 1000
-BEEP_VOLUME = 0.3              # 0-1
+BEEP_VOLUME = 0.15             # 0-1
 AUDIO_FROM_REACHY = True       # play it on the Reachy (--backend reachy); otherwise, or if that fails, the laptop
