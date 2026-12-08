@@ -26,15 +26,13 @@ screen is hard. Users' eyes are usually fully occupied by the video, so they hav
 anything else on the screen.
 
 This concept introduces an area to improve the human-robotic interaction of a teleportation system: 
-how can the system communication collisions? Doing this well is hard for three reasons. First, the robot
+how can the system communication collisions? Doing this well is hard for two reasons. First, the robot
  has to be stopped early: with camera and wireless delays and the robot's own braking distance, a stop issued at
 the wall arrives too late, so the system must act on the robot's tracked position and motion. Second, the warning has to reach a person whose visual attention is already
 taken by the video, so a visual warning competes with the very task it is supposed to help.
-Third, nothing physical stops the robot at a virtual wall, so the system itself must keep the robot
-from crossing walls that exist only in the video.
 
 We built a system in which a Reachy Mini robot watches a Sphero BOLT on the floor and draws a maze
-over its camera view of the floor. Participants drive the Sphero through the maze with a game
+over its camera view of the floor. Participants drove the Sphero through the maze with a game
 controller. The system keeps the Sphero out of the virtual walls and, when the participant pushes it
 against one, warns the participant. \textbf{The one new thing we do is compare two
 non-visual warnings for virtual walls, a haptic vibration of the controller and an audio tone, against
