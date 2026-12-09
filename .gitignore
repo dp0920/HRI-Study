@@ -9,6 +9,7 @@
 !methodology.tex
 !figures/
 !figures/*.jpg
+!logs/*.csv
 
 # Web UI front end and tests
 !webui/static/*
