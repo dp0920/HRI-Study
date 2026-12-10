@@ -23,8 +23,7 @@ class SpheroBolt:
         self.disconnect()
 
     def connect(self):
-        """Scan + connect, retrying on flaky BLE service discovery
-        (e.g. BleakCharacteristicNotFoundError right after connecting)."""
+        """Scan + connect."""
         for attempt in range(1, self.attempts + 1):
             toy = scanner.find_toy(toy_name=self.toy_name)
             print(f"attempt {attempt}/{self.attempts}: found {toy}")
@@ -65,9 +64,7 @@ class SpheroBolt:
             return None
 
     def set_led(self, color):
-        """Light the whole 8x8 LED matrix, by sending the BOLT's fill command directly. The library's own
-        set_main_led does nothing visible on a BOLT, and its set_matrix_fill refuses ("not supported",
-        a wrong check in this Python version) even though the BOLT has the command."""
+        """Light the whole LED matrix."""
         toy = self._droid._SpheroEduAPI__toy              # the underlying toy, as for the battery
         toy.draw_compressed_frame_player_fill(0, 0, 7, 7, color.r, color.g, color.b)
 
@@ -75,10 +72,7 @@ class SpheroBolt:
         self._droid.roll(heading, speed, duration)
 
     def drive(self, heading, speed):
-        """Keep rolling at this heading and speed until the next call (for the game controller).
-        heading None keeps the current heading; speed 0 stops.
-        One Bluetooth message per call: set_heading and set_speed would each send a roll command and wait
-        for its answer, which doubled the delay before the Sphero reacted (and so how far it overshot)."""
+        """Roll at this heading"""
         api = self._droid
         if heading is not None:
             api._SpheroEduAPI__heading = int(heading) % 360

@@ -1,4 +1,4 @@
-"""Trials and the per-participant CSV log. A loop finds the Sphero and stops it at the walls; during a trial each stop counts as a bump and gives the warning."""
+"""Runs the trials, stopping the Sphero at the walls and giving the warning at each bump, and writes the per-participant CSV log."""
 import csv
 import math
 import re
@@ -214,7 +214,7 @@ class Study:
         self.send({"type": "track", "sphero": self.fix, "study": self.trial_dict()})
 
     def _send_drive(self):
-        """Send the stick to the Sphero, stopped at the walls. During a trial it also stops if the camera loses it."""
+        """Send the stick to the Sphero, stopping it at the walls and, during a trial, whenever the camera loses it."""
         heading, speed, push = (self.heading if self.speed else None), self.speed, 0.0
         if self.fix is None:
             if self.running:
@@ -289,7 +289,7 @@ class Study:
         return False
 
     def _give_signal(self):
-        """Give the trial's warning: on the Reachy for audio if it can, otherwise on the page. Returns a note for the log."""
+        """Give the trial's warning and return a note for the log."""
         if self.condition == "baseline":
             return "no warning by design"
         self.signal_id += 1

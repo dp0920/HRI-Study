@@ -1,4 +1,4 @@
-"""The Sphero: connect, test roll, aim and drive. Bluetooth calls run one at a time on a worker thread."""
+"""Connects, test-rolls, aims and drives the Sphero"""
 import math
 import queue
 import threading

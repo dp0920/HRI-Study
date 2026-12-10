@@ -1,4 +1,4 @@
-"""Turns the controller's left stick into a Sphero heading and speed. Up drives away from the camera."""
+"""Turns the controller's left stick into a Sphero heading and speed, with up driving away from the camera."""
 import math
 
 from . import config
@@ -6,7 +6,7 @@ from . import config
 
 def stick_to_drive(x, y, deadzone=config.DRIVE_DEADZONE,
                    min_speed=config.DRIVE_MIN_SPEED, max_speed=config.DRIVE_MAX_SPEED):
-    """Stick (x right, y down, each -1..1) -> (heading, speed). Inside the dead zone: (None, 0)."""
+    """Stick (x right, y down, each -1..1) -> (heading, speed), or (None, 0)"""
     tilt = min(1.0, math.hypot(x, y))
     if tilt < deadzone:
         return None, 0

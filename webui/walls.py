@@ -1,4 +1,4 @@
-"""The wall rule. The Sphero is in one maze cell at a time, can only change cells through an open side, and is stopped before a wall."""
+"""The wall rule, which keeps the Sphero in one maze cell at a time, lets it change cells only through an open side, and stops it before a wall."""
 import math
 
 from . import config
@@ -8,7 +8,7 @@ STEPS = {"up": (-1, 0), "down": (1, 0), "left": (0, -1), "right": (0, 1)}     # 
 
 
 def cell_of(box, x, y):
-    """The (row, col) at a screen point. Cells outside the maze exist too, and have no walls between them."""
+    """The (row, col) at a screen point, including wall-less cells outside the maze."""
     return math.floor((y - box.y0) / box.cell), math.floor((x - box.x0) / box.cell)
 
 
@@ -47,7 +47,7 @@ def next_cell(maze, box, cell, x, y):
 
 
 def walls_ahead(maze, box, cell, x, y, vel):
-    """(normal, gap) for each of the cell's walls the Sphero is too close to. Moving toward a wall makes it stop sooner."""
+    """(normal, gap) for each of the cell's walls the Sphero is too close to, counting a wall it is moving toward as closer."""
     r, c = cell
     left, top = box.x0 + c * box.cell, box.y0 + r * box.cell
     gaps = {"up": y - top, "down": top + box.cell - y, "left": x - left, "right": left + box.cell - x}

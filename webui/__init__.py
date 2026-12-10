@@ -1,4 +1,4 @@
-"""The web UI. Puts src/reachy and src/sphero on the import path."""
+"""The web UI package, which puts src/reachy and src/sphero on the import path."""
 import sys
 from pathlib import Path
 

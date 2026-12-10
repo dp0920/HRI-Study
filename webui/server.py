@@ -50,7 +50,7 @@ def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.ST
         study.on_change = broadcast_state
 
     def handle(msg):
-        """Run one command from a page. Returns False if the pages need no new state."""
+        """Run one command from a page"""
         name = msg["name"]
         if name == "save_frame":
             cv2.imwrite(str(out_dir / config.SNAPSHOT_PATH), frames.get_frame())

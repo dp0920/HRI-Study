@@ -1,12 +1,5 @@
 #!/bin/zsh
-# Starts the Reachy Mini daemon with the Homebrew expat library on the path.
-# Needed because Homebrew Python 3.14.10 expects a newer libexpat than macOS ships
-# (otherwise: "Symbol not found: _XML_SetAllocTrackerActivationThreshold").
-# One-time setup: brew install expat
-#
-# Python is called directly because the `reachy-mini-daemon` entry point starts with
-# `#!/bin/sh`, and macOS strips DYLD_* variables when a protected shell launches.
-# Use this script instead of running `reachy-mini-daemon` yourself.
+# Starts the Reachy Mini daemon
 cd "$(dirname "$0")"
 # One daemon at a time: a second one fails with "address already in use" and "Device or resource busy".
 pid=$(lsof -nP -iTCP:8000 -sTCP:LISTEN -t 2>/dev/null | head -1)

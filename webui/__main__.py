@@ -1,4 +1,4 @@
-"""python -m webui --backend fake|iphone|webcam|reachy [--camera N] [--sphero SB-XXXX]. Default: fake (no hardware)."""
+"""Starts the web UI: python -m webui --backend fake|iphone|webcam|reachy [--camera N] [--sphero SB-XXXX], with fake (no hardware) as the default."""
 
 import argparse
 import signal

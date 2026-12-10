@@ -235,7 +235,7 @@ class Session:
         raise ValueError(f"Unknown round {round_id!r}")
 
     def row(self, part, answers, round_id=None):
-        """Check a submission and build its row. Returns (row, errors)."""
+        """Check a submission and return."""
         if not self.participant:
             raise ValueError("Start the session first: participant ID and order")
         clean, errors = validate(part, answers)

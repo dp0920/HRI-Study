@@ -15,7 +15,7 @@ _DARKEN = np.array([255 * (i / 255) ** config.TRACK_DARKEN for i in range(256)])
 
 
 def find_led(frame, near=None):
-    """The LED's (x, y, radius) in frame pixels, or None. Prefers the blob nearest `near`, else the biggest."""
+    """The LED's (x, y, radius) in frame pixels."""
     k = min(1.0, WORK_HEIGHT / frame.shape[0])
     small = cv2.resize(frame, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else frame
     hsv = cv2.cvtColor(cv2.LUT(small, _DARKEN), cv2.COLOR_BGR2HSV)

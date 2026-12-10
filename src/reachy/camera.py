@@ -1,4 +1,4 @@
-"""Cameras for the web UI: the Camera base class, webcam and iPhone cameras, and the Reachy's exposure setup."""
+"""Cameras and camera helpers"""
 import json
 import subprocess
 from abc import ABC, abstractmethod
@@ -29,8 +29,7 @@ class CameraExposure:
 
 
 class Camera(ABC):
-    """Anything that supplies video frames. Use it as a context manager: the camera is opened on
-    entry and released on exit. A camera that can also move itself (the Reachy) is a Head as well."""
+    """A video source, used as a context manager."""
 
     def __enter__(self):
         self.open()
@@ -40,7 +39,7 @@ class Camera(ABC):
         self.close()
 
     def open(self):
-        """Start the camera. Exits with a message saying what to fix if it cannot start."""
+        """Start the camera, or exit with a message saying what to fix."""
 
     def close(self):
         """Release the camera."""
@@ -51,11 +50,7 @@ class Camera(ABC):
 
 
 class WebcamSource(Camera):
-    """Any webcam OpenCV can read, by index.
-
-    An iPhone shows up as a webcam index through Continuity Camera (macOS 13+, iOS 16+, same
-    Apple ID). Needs no Reachy software.
-    """
+    """Any webcam OpenCV can read by index"""
 
     def __init__(self, source=0):
         self.source = source
@@ -92,13 +87,7 @@ class WebcamSource(Camera):
 
 
 class IPhoneCamera(WebcamSource):
-    """An iPhone plugged into this Mac with a USB cable, as a Continuity Camera webcam.
-
-    Like the Reachy, it only counts when it is physically connected: the phone must be listed as a
-    USB device AND as a camera. A phone that is only connected wirelessly is rejected. macOS only.
-    Creating one does that check (and exits with what to fix if it fails); `name` and `source` say
-    which camera was picked.
-    """
+    """An iPhone connected to this computer"""
 
     NAME_HINT = "iphone"
 
@@ -137,26 +126,16 @@ class IPhoneCamera(WebcamSource):
 
     @staticmethod
     def opencv_order(cameras):
-        """Names from system_profiler's camera entries, sorted by unique ID: OpenCV's macOS backend
-        numbers webcams in that order, not in the order system_profiler lists them (with an iPhone
-        and a FaceTime camera the two orders can disagree, and the laptop camera opens instead)."""
         cameras = [c for c in cameras if isinstance(c, dict) and "_name" in c]
         return [c["_name"] for c in sorted(cameras, key=lambda c: c.get("spcamera_unique-id", ""))]
 
     @classmethod
     def find(cls, usb_names=None, camera_names=None):
-        """(webcam index, camera name) of the cable-connected iPhone, or exit with what to fix.
-
-        The index is the iPhone's position in macOS's camera list, which is the order OpenCV
-        numbers webcams in. The caller prints it, so a wrong pick is visible."""
         usb = cls.usb_names() if usb_names is None else usb_names
         cams = cls.camera_names() if camera_names is None else camera_names
         if not any(cls.NAME_HINT in n.lower() for n in usb):
-            raise SystemExit("No iPhone found on USB. Plug it into this Mac with the cable, unlock it, "
-                             "and tap Trust if it asks. (Wireless connections are not accepted.)")
+            raise SystemExit("No iPhone found on USB.")
         for index, name in enumerate(cams):
             if cls.NAME_HINT in name.lower():
                 return index, name
-        raise SystemExit("The iPhone is plugged in but is not showing up as a camera. Unlock it, make sure "
-                         "it is signed in to the same Apple ID as this Mac (iOS 16+, macOS 13+), keep the "
-                         "rear camera uncovered, and try again.")
+        raise SystemExit("The iPhone is plugged in but is not showing up as a camera.")

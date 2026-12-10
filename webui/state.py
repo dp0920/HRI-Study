@@ -1,4 +1,4 @@
-"""The maze on the video and the head tilt, with no I/O. The maze is a fixed flat square, so every passage is the same width on screen."""
+"""The maze on the video and the head tilt, with no I/O."""
 from . import config
 from .maze import Box, clamp, load_bank
 

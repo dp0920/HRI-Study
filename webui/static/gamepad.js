@@ -2,7 +2,7 @@
 
 export const SEND_EVERY_MS = 100; // stick updates to the server: 10 a second
 
-// The first connected controller. Browsers list one only after a button is pressed on it.
+// The first connected controller, which browsers list only after a button is pressed on it.
 export function firstPad(pads) {
   return Array.from(pads || []).find((p) => p && p.connected) || null;
 }
@@ -16,7 +16,7 @@ export function canVibrate(pad) {
   return Boolean(pad && pad.vibrationActuator && pad.vibrationActuator.playEffect);
 }
 
-// The haptic warning. Resolves to { ok, note } for the log.
+// The haptic warning, which resolves to { ok, note } for the log.
 export async function rumble(pad, { ms, strength }) {
   if (!pad) return { ok: false, note: "no controller connected" };
   if (!canVibrate(pad)) return { ok: false, note: "this browser can't vibrate the controller" };

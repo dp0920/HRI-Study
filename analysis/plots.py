@@ -1,4 +1,4 @@
-"""Plots and summary stats of the study results: python analysis/plots.py. Figures go to figures/results_*.pdf."""
+"""Prints the study's statistics and writes its figures to figures/results_*.pdf (run: python analysis/plots.py)."""
 import csv
 import sys
 from pathlib import Path

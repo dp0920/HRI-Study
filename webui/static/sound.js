@@ -1,5 +1,4 @@
-// Backup for the audio warning. The Reachy plays it (backends.ReachySpeaker); the page plays it on the
-// laptop only without a Reachy speaker, if the Reachy fails, or with AUDIO_FROM_REACHY = False.
+// Backup audio warning, played on the laptop only when the Reachy's speaker is missing, fails, or is turned off.
 
 let ctx = null;
 
