@@ -6,6 +6,7 @@
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{float}
+\usepackage{url}
 \title{An Augmented-Reality Maze for Sphero BOLT Navigation with Reachy Mini}
 \author{Darien Parris, Julia Morville, Xianmai Liang \\[0.6em]
 Tufts University\\
@@ -115,7 +116,7 @@ camera stream, the speaker, and head control; our program connected to it throug
 processing used OpenCV. The experimenter and the participant used a web page served by the program,
 which showed the video with the maze, read the game controller, triggered the controller's vibration,
 guided the experimenter through each session, and presented the questionnaires. Setup
-instructions are in the repository README.
+instructions are in the repository README.\footnote{Source code: \url{https://github.com/dp0920/CS133}}
 
 \begin{figure}[H]
 \centering
@@ -505,6 +506,14 @@ for another maze, even though they did not find it more helpful than the audio w
 warning reduced how often they pushed against the walls. The audio warning was noticed reliably but
 was often found loud and intrusive. For systems that tell people about obstacles that only exists in the system, our results suggest that how a warning feels matters as much as whether it is noticed, and
 that a vibration in the hand that issues the command is a simple and well-liked way to deliver it.
+
+\section*{Acknowledgments}
+\label{sec:acknowledgments}
+
+Each author contributed to a different part of this project. Darien Parris designed and calibrated
+the mazes, and implemented the system start-up. Julia Morville built the web interface that displayed the camera feed and the maze and guided
+participants through the study, and designed the survey. Xianmai (Chris) Liang connected the game
+controller and implemented the collision detection.
 
 \begin{thebibliography}{10}
 
