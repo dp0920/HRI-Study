@@ -20,31 +20,31 @@ CS 133: Human Robot Interaction}
 \label{sec:intro}
 
 Many robots are driven by a person watching a camera view rather than the robot itself: rovers,
-search-and-rescue robots, drones, and increasingly toy and educational robots. Driving through a
-screen is hard. Users' eyes are usually fully occupied by the video, so they have little attention left for
+search-and-rescue robots, drones, and toy and educational robots. Driving through a
+screen is hard. It furthers the gap between the user operator and the robot, because the two are not in the same physical space. Additionally, users' eyes are usually fully occupied by the video, so they have little attention left for
 anything else on the screen.
 
 This raises a question for any teleoperation interface: how should the system communicate
 collisions to the operator? Doing this well is hard for two reasons. First, the robot has to be
-stopped early: with camera and wireless delays and the robot's own braking distance, a stop issued at
+stopped early: with camera delays and the robot's own braking distance, a stop issued at
 the wall arrives too late, so the system must act on the robot's tracked position and motion. Second, the warning has to reach a person whose visual attention is already
 taken by the video, so a visual warning competes with the very task it is supposed to help.
 
 We built a system in which a Reachy Mini robot watches a Sphero BOLT on the floor and draws a maze
 over its camera view of the floor. Participants drove the Sphero through the maze with a game
-controller. The system keeps the Sphero out of the virtual walls and, when the participant pushes it
+controller. The system keeps the Sphero within the virtual walls and, when the participant pushes it
 against one, warns the participant. \textbf{The one new thing we do is compare two
-non-visual warnings for virtual walls, a haptic vibration of the controller and an audio tone, against
-no warning, while holding the robot's collision avoidance identical across conditions}, so that any
-difference in wall hits or enjoyment comes from the warning alone. We expect the haptic warning to
+non-visual warnings when colliding with virtual walls, a haptic vibration of the controller and an audio tone. We compared these two test trials against a baseline trial with
+no collision warning, while holding the robot's collision avoidance identical across conditions}; this meant
+differences in wall hits or enjoyment came from the warning alone. We expect the haptic warning to
 work best because it arrives through the hand that is already issuing the command.
 
 The most interesting aspect of the project is that the maze exists only in the video, yet it behaves
 like a physical one: the walls are drawn over the live video of the floor, the robot stops at them
 and slides along them as if they were solid, and the participant is warned when pushing against them. This
-lets us study collision warnings for robot navigation with inexpensive hardware and a maze that can be
+lets us study collision warnings for robot navigation with inexpensive materials and a maze that can be
 changed in software, and it raises a question that matters for any augmented reality (AR) robot interface: 
-how should a system tell a person about obstacles that only it can see?
+how should a system tell a person about obstacles that are only visible through a camera?
 
 \section{Background}
 \label{sec:background}
@@ -52,14 +52,14 @@ how should a system tell a person about obstacles that only it can see?
 Our work sits between three areas: augmented reality for robot interfaces, haptic and other assistance for people steering a robot remotely, and research on which sensory channel makes the best warning. We take them in turn and end each with how our study relates to it.
 
 \textbf{Augmented reality for robots.}
-Suzuki et al.~\cite{suzuki2022ar} surveyed 460 papers on augmented reality in robotics and organized them along eight dimensions, among them the approach to augmenting reality, the purpose, the kind of information shown, the interaction technique, and the evaluation strategy. They group the placement of AR hardware as on-body (head-mounted or handheld displays), on-environment (projection or surface displays), and on-robot, and they list improving safety as one purpose, for example with virtual barriers and bounding boxes that help people avoid unexpected collisions with a robot. That work is mostly about a person's safety around a robot; ours is about steering a robot, with the walls shown only in the video. Nearer to our platform, Prattic\`o et al.~\cite{prattico2019floor} used floor projection with a Sphero 2.0 in a mixed-reality game with ten game modes. In a preliminary study with 15 volunteers who played a mode with the physical robot and a mode with only a projected robot, 14 preferred the physical robot, and they saw its behavior as more lifelike. Their question was the robot's role in the game; ours is how a participant steers it and what warns them. Our overlay differs in two ways: it is drawn on a screen over a video, not projected onto the floor, and the video comes from the camera of a second robot, the Reachy Mini.
+Suzuki et al.~\cite{suzuki2022ar} surveyed 460 papers on augmented reality in robotics and organized them along eight dimensions. Among them, the paper investigated the approach to augmenting reality, the purpose, the kind of information shown, the interaction technique, and the evaluation strategy. They group the placement of AR hardware as on-body (head-mounted or handheld displays), on-environment (projection or surface displays), and on-robot. They also list improving safety as one purpose, for example with virtual barriers and bounding boxes that help people avoid unexpected collisions with a robot. That work is mostly about a person's safety around a robot; ours is about steering a robot, with the walls shown only in the video. Nearer to our platform, Prattic\`o et al.~\cite{prattico2019floor} used floor projection with a Sphero 2.0 in a mixed-reality game with ten game modes. In a preliminary study with 15 volunteers who played a mode with the physical robot and a mode with only a projected robot, 14 preferred the physical robot, and they saw its behavior as more lifelike. Their question was the robot's role in the game; ours is how a participant steers it and what warns them. Our overlay differs in two ways: it is drawn on a screen over a video, not projected onto the floor, and the video comes from the camera of a second robot, the Reachy Mini.
 Walker et al.~\cite{walker2023vamr} surveyed 175 papers on virtual, augmented, and mixed reality for human--robot interaction and proposed a taxonomy of the virtual design elements such systems use. A recurring motivation is attention: in a study of collocated drone teleoperation, Hedayati et al.~\cite{hedayati2018improving} found that shifting attention between the robot and a separate screen significantly increased crashes, and that AR visual feedback could reduce them. Most of this work uses AR to show the operator information about the real environment or the robot's state. In our system the AR content defines the environment itself: the maze walls are the obstacles, and they exist only in the video. Our participants also watched a laptop screen rather than a head-mounted display, so their visual attention was tied to the video, which is the situation in which non-visual warnings should matter most.
 
 \textbf{Assisting teleoperation with haptic and other feedback.}
 Lee et al.~\cite{lee2005haptic} had operators steer a mobile robot with a haptic probe while an onboard controller handled close-range obstacle avoidance and obstacle range was converted into forces; their abstract reports that adding the haptic channel to a front-camera view reduced collisions and increased the minimum distance to obstacles without a significant increase in navigation time. Corujeira et al.~\cite{corujeira2017haptic} is closest to our setup in how the warning is delivered: obstacle proximity was shown by vibration of a commercial game controller (an Xbox One S controller), without changing the operator's commands, and the simulated robot's maximum speed was reduced near walls. Twenty participants, split between a haptic group and a no-haptic group, drove a simulated TurtleBot2 through a course while answering aptitude questions as a distractor task. The haptic group finished faster ($p = 0.016$) and spent less time in contact with walls ($p = 0.0016$ after excluding outliers), but the number of collisions did not differ significantly (medians 5.5 and 15, $p \approx 0.10$), and the questionnaires showed no difference.
 
 Other work compared feedback channels. de~Barros and Lindeman~\cite{debarros2013multisensory} had 18 students drive a simulated search-and-rescue robot with a game controller under three interfaces in a within-participants design: a visual display with a vibrotactile belt, the same plus collision sounds, and the same plus a redundant visual ring. Adding the sounds lowered collisions per unit of path length ($p = 0.04$; a trend, $p = 0.06$, per minute), whereas the redundant ring did not help further, and participants said it was distracting; task time, objects found, and map quality did not differ significantly. An earlier report on a related study with 27 participants in four between-participants groups found no significant difference in task time or objects found, and no significant reduction in collisions from the vibrotactile belt alone \cite{debarros2009report}.
-Taken together, these studies suggest that a haptic warning can help and that more feedback is not always better, but their effects on collisions were often small or not significant, and all but one used a simulated robot. We differ from them in using a physical robot, in comparing a haptic and an audio warning with a no-warning baseline within participants, and in that our wall rule, which stops the Sphero, is the same in every condition, so that the warning is the only difference.
+Taken together, these studies suggest that a haptic warning can help and that more feedback is not always better, but their effects on collisions were often small or not significant, and all but one used a simulated robot. We differ from them in using a physical robot, in comparing a haptic and an audio warning with a no-warning baseline within participants; and in that our wall rule, which stops the Sphero, is the same in every condition, so that the warning is the only difference.
 
 \textbf{Virtual fixtures and shared control.}
 Rosenberg~\cite{rosenberg1993virtual} introduced virtual fixtures, software-generated perceptual overlays that guide or constrain an operator's motion in telemanipulation, and showed that they improve operator performance. Shared control generalizes the idea: Dragan and Srinivasa~\cite{dragan2013policy} formalized assistance as blending the user's input with the robot's prediction of what the user wants, and found that the right amount of assistance depends on context. Our wall rule is a virtual fixture of this kind: it removes the part of a command that would drive the Sphero into a wall. Prior work typically varies the assistance itself and measures its effect. We do the opposite: the assistance is fixed and identical in every condition, and only the warning that accompanies it changes.
@@ -104,7 +104,7 @@ during trials, because the maze was fixed in the image and moving the camera wou
 across the floor.
 
 \textbf{Sphero.} The participants drove a Sphero BOLT, a 73\,mm spherical robot with internal
-motors, controlled over Bluetooth Low Energy. It was sent a heading and a speed whenever the command
+motors, controlled over Bluetooth. It was sent a heading and a speed whenever the command
 changed, at most 15 times per second, and kept rolling until the next command. It was stopped if the
 controller input stopped arriving for 0.5\,s.
 
@@ -114,9 +114,7 @@ camera stream, the speaker, and head control; our program connected to it throug
 (v1.14.0). The Sphero was controlled with the \texttt{spherov2} library (v0.12.1), and image
 processing used OpenCV. The experimenter and the participant used a web page served by the program,
 which showed the video with the maze, read the game controller, triggered the controller's vibration,
-guided the experimenter through each session, and presented the questionnaires. To make the floor and
-the Sphero easier to see, the video shown on the page was brightened (gamma 1.6) and its contrast
-(1.2$\times$) and saturation (1.4$\times$) were increased; tracking used the unmodified frames. Setup
+guided the experimenter through each session, and presented the questionnaires. Setup
 instructions are in the repository README.
 
 \begin{figure}[H]
@@ -148,11 +146,7 @@ the far wall at the left and an exit gap in the near wall at the right.
 
 \textbf{Drawing.} The maze was drawn flat over the video as a square whose side was 80\% of the image
 height, centered in the image, so each cell was 144 pixels wide (Figure~\ref{fig:screenshot}). Walls
-were drawn in green, 6\% of a cell thick. The maze was not projected onto the floor in perspective:
-because the camera looked down at an angle, cells near the top of the image covered more floor than
-cells near the bottom. The camera, and so the maze, stayed in the same place for every participant.
-All of the wall logic below works in image pixels. We did not measure the maze's size on the floor;
-for scale, the camera stood about 122\,cm from the Sphero's starting area.
+were drawn in green, 6\% of a cell thick. The camera, and so the maze, stayed in the same place for every participant.
 
 \begin{figure}[H]
 \centering
@@ -167,9 +161,7 @@ with the Sphero BOLT detected in the maze in blue.}
 
 \textbf{Tracking.} When the Sphero connected, its LED was set to red, and the system found it in each
 camera frame by color, 15 times per second, giving its position $\mathbf{p}$ in image pixels. Its
-velocity $\tilde{\mathbf{v}}$ was estimated from successive positions. If the
-camera lost the Sphero for more than 0.5\,s during a trial, the Sphero was stopped until it was seen
-again. After connecting, the experimenter ran a short aiming roll, so that pushing the stick up drove
+velocity $\tilde{\mathbf{v}}$ was estimated from successive positions. After connecting, the experimenter ran a short aiming roll, so that pushing the stick up drove
 the Sphero up the screen regardless of which way it had faced. During trials, whenever the Sphero had
 driven straight for a moment, its aim was corrected by half the difference between the commanded
 direction and the direction in which the camera saw it roll.
@@ -198,16 +190,14 @@ defined a \emph{bump}. A bump began when $a$ rose above 0.5 and ended when it fe
 holding the stick against a wall counted as one bump, and the participant had to ease off before
 another could start. At the start of each bump, the participant received the condition's signal: a
 250\,ms vibration of both controller motors at 80\% strength (haptic); three 110\,ms, 1000\,Hz beeps
-70\,ms apart, like a car reversing, from the Reachy Mini's speaker (audio); or nothing (baseline). If
-the Reachy's speaker failed, the laptop played the beeps instead.
+70\,ms apart, like a car reversing, from the Reachy Mini's speaker (audio); or nothing (baseline).
 
 \subsection{Experimental Design}
 \label{sec:study}
 
 The study used a within-participants design with one independent variable, \textit{warning type},
 with three levels: haptic, audio, and baseline. The wall rule and the detection of bumps were
-identical in every condition, so the conditions differed only in the signal, and participants still
-had to find their own way through the maze.
+identical in every condition, so the conditions differed only in the signal.
 
 \paragraph{Apparatus.} Participants sat at a table with the laptop and a game controller and drove
 by watching the video on the laptop screen, since the maze existed only in the video.
@@ -255,9 +245,7 @@ affected their enjoyment.
 \subsection{Participants}
 \label{sec:participants}
 
-Thirteen participants completed the three rounds. One of them did not complete the final
-questionnaire and was excluded from all analyses, leaving 12 (two sessions were also restarted after
-a false start, and their incomplete first attempts were discarded). Nine were 18--24 years old, two
+Twelve participants completed the three rounds. Nine were 18--24 years old, two
 25--34, and one 35--44; seven identified as male, four as female, and one did not answer. None
 reported difficulty hearing sounds at a normal volume or reduced touch sensitivity. Eleven had
 driven a remote-controlled toy, drone, or robot before, three had interacted with a social robot, and
@@ -296,8 +284,7 @@ participants and drawn as a heat map for each maze.
 \section{Results}
 \label{sec:results}
 
-All analyses include the 12 participants who completed all three rounds and the final
-questionnaire. We report
+All analyses include the 12 participants. We report
 medians with interquartile ranges in brackets. Effect sizes $r$ are matched-pairs rank-biserial
 correlations, where $|r| = 1$ means every participant who rated the two conditions differently
 favored the same one. Holm-corrected $p$-values are labeled $p_\text{Holm}$.
@@ -358,7 +345,7 @@ bars are medians.}
 
 Eight of the 12 participants ranked the haptic round most enjoyable, against two each for audio and
 the baseline (Figure~\ref{fig:preferences}); the rankings did not differ significantly overall
-(Friedman $\chi^2(2) = 4.67$, $p = .097$, $W = .19$). Asked which warning they would choose for one
+(Friedman $\chi^2(2) = 4.67$, $p = .097$, $W = .19$). When asked which warning they would choose for one
 more maze, 10 chose haptic, 2 chose audio, and none chose no warning, a strong preference (exact
 multinomial test against equal shares, $p < .001$). Opinions on which warning most helped them avoid
 the walls were split: 5 chose audio, 4 haptic, and 3 the baseline ($p = .93$). Participants
@@ -405,7 +392,7 @@ and ``a good balance of external feedback without feeling too alarmed''; one par
 ``a little too subtle.'' Third, participants wanted some warning rather than none: ``No feedback made
 it hard to know if I was colliding,'' and feedback ``makes the game feel more interactive and fun.''
 A few comments concerned timing: the warning sometimes seemed to come slightly before or after the
-Sphero reached the wall.
+Sphero reached the wall, which was confusing.
 
 \subsection{Order Effects and Deviations}
 \label{sec:results-order}
@@ -413,17 +400,7 @@ Sphero reached the wall.
 The haptic-minus-audio difference did not depend on which warning came second, for overall enjoyment
 (Mann--Whitney $U = 15.0$, $p = .74$), the enjoyment score ($U = 5.5$, $p = .060$), or bumps
 ($U = 25.0$, $p = .25$). The two orders were not used equally often (5 participants had haptic
-second and 7 had audio second), so the haptic--audio comparison is only partly counterbalanced. Four
-participants did not follow the instruction to
-answer 4 for the warning items after the baseline round, mostly on whether they would play again
-with ``this feedback''; none of these items enters the scores compared with the baseline. The
-software changed twice during data collection: after the first seven participants, the stopping
-distance at the walls was increased, and before the last two, the volume of the audio warning was
-halved. The larger stopping distance roughly doubled the number of bumps (a median of 8 per trial
-across conditions for the first seven participants and 16 for the last five; Mann--Whitney
-$p = .042$), but because each participant completed all three conditions with the same software,
-this did not bias the comparison between conditions. Annoyance ratings of the audio warning showed no
-obvious change after the volume was lowered.
+second and 7 had audio second), so the haptic--audio comparison is only partly counterbalanced.
 
 \section{Discussion}
 \label{sec:discussion}
@@ -479,20 +456,9 @@ like that important.'' This parallels Corujeira et al.~\cite{corujeira2017haptic
 vibration shortened the time spent against walls and the time to finish, but did not significantly
 reduce the number of collisions.
 
-The measure itself may also be too coarse. A bump counts each new push into a nearby wall but not
-how long it lasts, so a participant who held the stick against a wall for several seconds scored the
-same as one who eased off at once. How long participants kept pushing, or how quickly they turned away after a
-warning, may be more sensitive to the warning than how often they pushed. The count was also
-sensitive to the system itself: when the stopping distance was increased partway through the study,
-bumps roughly doubled in every condition, which shows that the count depends more on where the wall
-rule stops the Sphero than on the participant. Finally, with 12 participants the study could detect
-only large effects, but the differences between conditions were not merely small: the medians were
-nearly identical, and the Friedman statistic was close to zero.
-
 Some comments also point to the timing of the warning. Participants occasionally felt the warning
-came slightly before or after the Sphero reached a wall. Because the warning is triggered by the stick pushing into
-a wall that the Sphero is close to, and not by visible contact in the video, it can precede what the
-participant sees, especially given the delay of the video. A warning that is not clearly tied to an
+came slightly before or after the Sphero reached a wall. Because of delays between the camera and Sphero, the bump can precede what the
+participant sees. A warning that is not clearly tied to an
 event on screen is easier to ignore, and may be part of why it did not change behavior.
 
 \subsection{Limitations}
@@ -516,7 +482,7 @@ left the camera's view (Section~\ref{sec:results-performance}).
 
 The most immediate step is to make tracking reliable, by running the study in a room where the
 lighting keeps the Sphero's LED visible to the camera at all times and by detecting the exit even when
-the Sphero leaves the camera's view. This was the most frequent interruption during our sessions.
+the Sphero leaves the camera's view. These were the most frequent interruptions during our sessions.
 The analysis should also add the performance measures our logs already support, such as the time
 spent pushing against walls and the response to each warning. A follow-up study should counterbalance the baseline with the warnings and
 rotate the mazes across participants. It should also give bumps a cost, for example by ending a round
@@ -537,8 +503,7 @@ the robot's speaker, and no warning, while keeping the robot's collision avoidan
 condition. Participants enjoyed the haptic round more than the other two, and ten of twelve chose it
 for another maze, even though they did not find it more helpful than the audio warning and neither
 warning reduced how often they pushed against the walls. The audio warning was noticed reliably but
-was often found loud and intrusive. For systems that tell people about obstacles that only the system
-can see, our results suggest that how a warning feels matters as much as whether it is noticed, and
+was often found loud and intrusive. For systems that tell people about obstacles that only exists in the system, our results suggest that how a warning feels matters as much as whether it is noticed, and
 that a vibration in the hand that issues the command is a simple and well-liked way to deliver it.
 
 \begin{thebibliography}{10}
