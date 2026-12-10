@@ -35,9 +35,20 @@ class ResultsStore:
     def save(self, part, row):
         path = self.path(part)
         self.dir.mkdir(parents=True, exist_ok=True)
+        columns = survey.columns(part)
+        if path.exists():
+            with open(path, newline="") as f:
+                reader = csv.DictReader(f)
+                old, header = list(reader), list(reader.fieldnames or [])
+            if header != columns:                   # the questions changed: keep old columns, add new ones
+                columns = header + [c for c in columns if c not in header]
+                with open(path, "w", newline="") as f:
+                    writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+                    writer.writeheader()
+                    writer.writerows(old)
         is_new = not path.exists()
         with open(path, "a", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=survey.columns(part), extrasaction="ignore")
+            writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
             if is_new:
                 writer.writeheader()
             writer.writerow(row)
