@@ -6,7 +6,7 @@
 !requirements.txt
 !requirements-reachy.txt
 !start_daemon.sh
-!methodology.tex
+!paper.tex
 !figures/
 !figures/*.jpg
 !logs/*.csv

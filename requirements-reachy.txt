@@ -1,2 +1,2 @@
 -r requirements.txt
-reachy-mini==1.12.0
+reachy-mini==1.14.0

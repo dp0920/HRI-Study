@@ -7,10 +7,7 @@ submitted_at,participant,order,age,gender,hand,hearing,touch,games,rc,social_rob
 2026-12-05T17:17:02,P20261205-1716,2,18–24,male,Right,No,No,Monthly,Once or twice,No,5
 2026-12-05T17:26:12,P20261205-1725,1,18–24,female,Right,No,No,Less than once a month,Once or twice,No,6
 2026-12-06T15:40:02,P20261206-1536,2,18–24,male,,No,No,Less than once a month,Many times,No,5
-2026-12-06T15:50:34,P20261206-1549,1,18–24,male,,No,No,Weekly,Once or twice,No,5
 2026-12-06T15:55:56,P20261206-1552,2,18–24,Male,,No,No,Weekly,Once or twice,No,5
-2026-12-06T20:01:44,P20261206-1958,1,25–34,female,,No,No,Less than once a month,Once or twice,No,4
 2026-12-06T20:03:17,P20261206-2002,2,25–34,female,,No,No,Less than once a month,Once or twice,No,4
 2026-12-07T09:21:45,P20261207-0920,2,18–24,Female,,No,No,Less than once a month,Never,No,6
 2026-12-07T09:39:56,P20261207-0938,1,25–34,Male,,No,No,Daily,Many times,No,7
-2026-12-07T12:47:28,P20261207-1245,2,55 or older,M,,Yes,No,Less than once a month,Once or twice,"Yes, once or twice",6

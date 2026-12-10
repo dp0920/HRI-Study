@@ -1,8 +1,11 @@
 # Sphero AR Maze
 
 A Reachy Mini's camera watches a Sphero BOLT on the floor, and a web page draws a flat maze over the live
-video. Participants drive the Sphero through the maze with a game controller. (Collision detection and
-the warnings are being rebuilt.)
+video. Participants drive the Sphero through the maze with a game controller. The system stops the Sphero
+at the virtual walls and, when the participant pushes against one, warns them with a controller vibration
+(haptic), beeps from the Reachy's speaker (audio), or nothing (baseline). The study compares the three.
+
+The paper is `paper.tex`; its figures are in `figures/`.
 
 ## Setup
 
@@ -38,6 +41,18 @@ To try the page without any hardware, run `python -m webui`.
 
 Results are saved in `logs/` (trial data) and `results/` (questionnaires). Settings are in
 `webui/config.py`.
+
+## Analysis
+
+`analysis/plots.py` reproduces the paper's results: it reads the trial logs (`logs/P2026*.csv`) and the
+questionnaires (`results/part_a.csv`, `part_b.csv`, `part_c.csv`), prints every statistic reported in the
+paper, and writes the results figures to `figures/results_*.pdf`.
+
+```bash
+source .venv/bin/activate
+python -m pip install matplotlib==3.11.2 scipy==1.18.1
+python analysis/plots.py
+```
 
 ## Tests
 
